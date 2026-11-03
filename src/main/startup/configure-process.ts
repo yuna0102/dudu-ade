@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { DUDU_ADE_USER_DATA_DIR } from '../../shared/dudu-ade-identity'
 import { guardExternalOpensInE2E } from './e2e-external-open-guard'
 import { quitProcess } from './process-quit-request'
 import { existsSync, mkdirSync } from 'node:fs'
@@ -204,6 +205,8 @@ export function configureDevUserDataPath(isDev: boolean): void {
   }
 
   if (!isDev) {
+    // Dudu ADE: pin packaged userData explicitly so it can never resolve to the official Orca profile.
+    app.setPath('userData', join(app.getPath('appData'), DUDU_ADE_USER_DATA_DIR))
     return
   }
   const overrideUserDataPath = process.env.ORCA_DEV_USER_DATA_PATH
@@ -242,8 +245,8 @@ export function configureOrcaUserDataPathEnv(): void {
 
 export function shouldInstallManagedHooks(isDev: boolean): boolean {
   void isDev
-  // Codex hooks now target Orca-owned homes; retain installation until every agent has its own seam.
-  return true
+  // Dudu ADE never writes agent hook configs: those files and ~/.orca/agent-hooks scripts belong to the official Orca.
+  return false
 }
 
 export function installDevParentDisconnectQuit(isDev: boolean): void {

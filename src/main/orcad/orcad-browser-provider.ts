@@ -76,8 +76,8 @@ export function installedElectronCandidates(
   const joinPath = platform === 'win32' ? win32.join : posix.join
   if (platform === 'darwin') {
     return [
-      '/Applications/Orca.app/Contents/MacOS/Orca',
-      joinPath(homePath, 'Applications', 'Orca.app', 'Contents', 'MacOS', 'Orca')
+      '/Applications/Dudu ADE.app/Contents/MacOS/Dudu ADE',
+      joinPath(homePath, 'Applications', 'Dudu ADE.app', 'Contents', 'MacOS', 'Dudu ADE')
     ]
   }
   if (platform === 'win32') {

@@ -53,7 +53,9 @@ export function AgentTerminalPreview({
   className,
   onRequestClose,
   linkSource,
-  onBrowserForeground
+  onBrowserForeground,
+  claimPtyGrid = true,
+  focusOnConnect = true
 }: {
   ptyId: string
   /** Host-input facts relayed with the card; null routes bytes by client OS. */
@@ -62,6 +64,10 @@ export function AgentTerminalPreview({
   onRequestClose?: () => void
   linkSource?: DashboardPreviewLinkSource
   onBrowserForeground?: () => void
+  /** Board cards only scale to their box; resizing the PTY would reflow the user's real pane. */
+  claimPtyGrid?: boolean
+  /** Many board cards connect at once; none may steal keyboard focus. */
+  focusOnConnect?: boolean
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal | null>(null)
@@ -76,6 +82,8 @@ export function AgentTerminalPreview({
   const macOptionAsAltRef = useRef(macOptionAsAlt)
   const terminalInputRef = useRef(terminalInput)
   const onRequestCloseRef = useRef(onRequestClose)
+  const claimPtyGridRef = useRef(claimPtyGrid)
+  const focusOnConnectRef = useRef(focusOnConnect)
   const { terminalTheme: composedTheme, terminalMode } = useMemo(() => {
     if (!settings) {
       return { terminalTheme: null, terminalMode: 'dark' as const }
@@ -161,7 +169,9 @@ export function AgentTerminalPreview({
         ? null
         : new ResizeObserver(() => {
             boxFit.schedule()
-            gridClaim.schedule()
+            if (claimPtyGridRef.current) {
+              gridClaim.schedule()
+            }
           })
     if (container.parentElement) {
       boxResizeObserver?.observe(container.parentElement)
@@ -268,8 +278,12 @@ export function AgentTerminalPreview({
         writeReplayed('', requestRefresh)
       }
       boxFit.schedule()
-      gridClaim.schedule()
-      terminal.focus()
+      if (claimPtyGridRef.current) {
+        gridClaim.schedule()
+      }
+      if (focusOnConnectRef.current) {
+        terminal.focus()
+      }
     }
 
     const releaseTerminal = (): void => {

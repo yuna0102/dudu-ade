@@ -41,7 +41,7 @@ export type ManagedAgentHookAsyncRemover = readonly [
 ]
 export type ManagedAgentHookStatusReader = readonly [HookInstallAgent, () => AgentHookInstallStatus]
 
-export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
+const UPSTREAM_MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
   ['claude', (options) => claudeHookService.install({ claudeVersion: options?.cliVersion })],
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],
@@ -68,7 +68,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
 ]
 
 // Refresh shared launchers even after CLI removal; Amp/Hermes manage provider-native plugins separately.
-export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScriptRefresher[] = [
+const UPSTREAM_MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScriptRefresher[] = [
   ['claude', () => claudeHookService.refreshManagedScripts()],
   ['openclaude', () => openClaudeHookService.refreshManagedScripts()],
   ['codex', () => codexHookService.refreshManagedScripts()],
@@ -92,7 +92,7 @@ export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScri
   ['kiro', () => kiroHookService.refreshManagedScripts()]
 ]
 
-export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
+const UPSTREAM_MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['claude', () => claudeHookService.remove()],
   ['openclaude', () => openClaudeHookService.remove()],
   ['codex', () => codexHookService.remove()],
@@ -118,7 +118,7 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['kiro', () => kiroHookService.remove()]
 ]
 
-export const MANAGED_AGENT_HOOK_ASYNC_REMOVERS: readonly ManagedAgentHookAsyncRemover[] = [
+const UPSTREAM_MANAGED_AGENT_HOOK_ASYNC_REMOVERS: readonly ManagedAgentHookAsyncRemover[] = [
   ['grok', () => grokHookService.removeAsync()]
 ]
 
@@ -147,3 +147,32 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['jcode', () => jcodeHookService.getStatus()],
   ['kiro', () => kiroHookService.getStatus()]
 ]
+
+// Dudu ADE: agent configs (~/.claude/settings.json, ~/.codex, ...) and ~/.orca/agent-hooks scripts are user-global
+// and owned by the official Orca. This fork only reads their status and never installs, refreshes or removes them.
+function readOnlyHookStatus(agent: HookInstallAgent): AgentHookInstallStatus {
+  const reader = MANAGED_AGENT_HOOK_STATUS_READERS.find(([candidate]) => candidate === agent)
+  try {
+    if (reader) {
+      return reader[1]()
+    }
+  } catch {}
+  return {
+    agent,
+    state: 'skipped',
+    configPath: '',
+    managedHooksPresent: false,
+    detail: 'Dudu ADE leaves agent hooks to the official Orca app.'
+  }
+}
+
+export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] =
+  UPSTREAM_MANAGED_AGENT_HOOK_INSTALLERS.map(([agent]) => [agent, () => readOnlyHookStatus(agent)] as const)
+export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScriptRefresher[] =
+  UPSTREAM_MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS.map(([agent]) => [agent, async () => {}] as const)
+export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] =
+  UPSTREAM_MANAGED_AGENT_HOOK_REMOVERS.map(([agent]) => [agent, () => readOnlyHookStatus(agent)] as const)
+export const MANAGED_AGENT_HOOK_ASYNC_REMOVERS: readonly ManagedAgentHookAsyncRemover[] =
+  UPSTREAM_MANAGED_AGENT_HOOK_ASYNC_REMOVERS.map(
+    ([agent]) => [agent, async () => readOnlyHookStatus(agent)] as const
+  )

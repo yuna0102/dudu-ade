@@ -1,3 +1,4 @@
+import { isDuduAdeOwnedAgentConfigPath } from './dudu-ade-agent-config-guard'
 import {
   existsSync,
   mkdirSync,
@@ -247,6 +248,9 @@ export function writeManagedScript(
   content: string | Buffer,
   options: { moveLockedTargetAside?: boolean } = {}
 ): void {
+  if (!isDuduAdeOwnedAgentConfigPath(scriptPath)) {
+    return
+  }
   const dir = dirname(scriptPath)
   mkdirSync(dir, { recursive: true })
 
@@ -307,6 +311,9 @@ export function writeHooksJson(
   // JSONC callers supply edited text while retaining atomic writes and backups.
   options?: { preserveMode?: boolean; defaultMode?: number; serialized?: string }
 ): void {
+  if (!isDuduAdeOwnedAgentConfigPath(configPath)) {
+    return
+  }
   const writePath = resolveHooksJsonWritePath(configPath)
   const dir = dirname(writePath)
   mkdirSync(dir, { recursive: true })

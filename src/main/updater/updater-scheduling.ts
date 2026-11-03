@@ -1,3 +1,4 @@
+import { DUDU_ADE_AUTO_UPDATE_DISABLED } from './dudu-ade-update-policy'
 import { app } from 'electron'
 import { isMacInstallRequested } from '../updater-mac-install'
 import { withUpdaterSpan } from '../observability/instrumentation'
@@ -64,7 +65,7 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     if (this.backgroundCheckLaunchPending || this.currentStatus.state === 'checking') {
       return false
     }
-    if (!app.isPackaged) {
+    if (!app.isPackaged || DUDU_ADE_AUTO_UPDATE_DISABLED) {
       this.sendStatus({ state: 'not-available' })
       return false
     }

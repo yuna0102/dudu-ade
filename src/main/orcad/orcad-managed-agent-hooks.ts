@@ -49,7 +49,9 @@ export function startOrcadManagedAgentHooks(
   })
   const getSettings = () => store.getSettings()
   const shouldHydrateShellPath = getAppEnvironment().isPackaged()
-  startCodexHooks({
+  // Dudu ADE never reconciles user-global agent hook configs.
+  const duduAdeSkipsAgentHooks = true
+  if (!duduAdeSkipsAgentHooks) startCodexHooks({
     pathReady: shouldHydrateShellPath ? hydrateAgentCliShellPath() : Promise.resolve(),
     // Every orcad host defers this; it pays off on WSL, where finding codex stats Windows-drive PATH.
     startAfter: published.promise,
@@ -57,7 +59,7 @@ export function startOrcadManagedAgentHooks(
     resolveLaunchHome: () => null
   })
   void adoptLoginShellAgentHomes().then(() =>
-    reconcileStartupManagedAgentHooks({
+    duduAdeSkipsAgentHooks ? undefined : reconcileStartupManagedAgentHooks({
       getSettings,
       isQuitting: () => stopping,
       shouldHydrateShellPath

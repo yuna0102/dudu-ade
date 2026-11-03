@@ -1,3 +1,4 @@
+import { DUDU_ADE_AUTO_UPDATE_DISABLED } from './dudu-ade-update-policy'
 import { app } from 'electron'
 import { isMacInstallRequested } from '../updater-mac-install'
 import type { UpdateCheckOptions } from '../../shared/update-status-types'
@@ -13,7 +14,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     ) {
       return
     }
-    if (!app.isPackaged) {
+    if (!app.isPackaged || DUDU_ADE_AUTO_UPDATE_DISABLED) {
       this.sendStatus({ state: 'not-available', userInitiated: true })
       return
     }

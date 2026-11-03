@@ -102,7 +102,9 @@ const devChannelRepo = isHourlyChannel
     : isAdhocChannel
       ? 'orca-adhoc'
       : null
-const appId = 'com.stablyai.orca'
+// Dudu ADE fork: own identity so it installs and runs beside the official Orca.
+const appId = 'com.dudu.ade'
+const duduAdeMetadata = { name: 'dudu-ade', productName: 'Dudu ADE' }
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
   to: 'onboarding/feature-wall'
@@ -236,14 +238,14 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
-  productName: 'Orca',
-  protocols: [{ name: 'Orca', schemes: ['orca'] }],
+  productName: 'Dudu ADE',
+  protocols: [{ name: 'Dudu ADE', schemes: ['dudu-ade'] }],
   toolsets: { appimage: '1.0.3' },
   ...(devChannelBuildVersion
-    ? { extraMetadata: { version: devChannelBuildVersion } }
+    ? { extraMetadata: { ...duduAdeMetadata, version: devChannelBuildVersion } }
     : localBuildVersion
-      ? { extraMetadata: { version: localBuildVersion } }
-      : {}),
+      ? { extraMetadata: { ...duduAdeMetadata, version: localBuildVersion } }
+      : { extraMetadata: duduAdeMetadata }),
   directories: {
     buildResources: 'resources/build'
   },
@@ -635,11 +637,7 @@ module.exports = {
     target: [
       {
         target: 'dmg',
-        arch: ['x64', 'arm64']
-      },
-      {
-        target: 'zip',
-        arch: ['x64', 'arm64']
+        arch: ['arm64']
       }
     ]
   },
@@ -647,7 +645,7 @@ module.exports = {
   // silently downgrading to ad-hoc artifacts that look shippable in CI logs.
   forceCodeSigning: isMacRelease,
   dmg: {
-    artifactName: 'orca-macos-${arch}.${ext}'
+    artifactName: 'dudu-ade-macos-${arch}.${ext}'
   },
   linux: {
     // shared-mime-info already maps md/markdown: advertise handler only, leaving mimeapps.list defaults intact.
@@ -737,13 +735,8 @@ module.exports = {
   // Dual-arch builds need target node-pty rebuilds or Intel Macs get arm64 binaries and posix_spawnp failure.
   // beforeBuild performs targeted rebuild then returns false to skip optional cpu-features.
   npmRebuild: true,
-  publish: {
-    provider: 'github',
-    owner: 'stablyai',
-    repo: devChannelRepo ?? 'orca',
-    // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
-    releaseType: devChannelRepo ? 'prerelease' : 'draft'
-  }
+  // Dudu ADE: no update feed, so electron-updater has nothing to fetch and nothing is ever published.
+  publish: null
 }
 
 // Stamp the effective channel version where node-mode CLI code can read it.

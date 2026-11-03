@@ -1,3 +1,4 @@
+import { DUDU_ADE_AUTO_UPDATE_DISABLED } from './dudu-ade-update-policy'
 import { app, powerMonitor } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { ReleaseBuild, ReleaseChannel } from '../../shared/release-channel'
@@ -139,7 +140,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       this.sendErrorStatus(`The server update did not complete: ${serveHandoffFailure}`, true)
     }
 
-    if (!app.isPackaged) {
+    if (!app.isPackaged || DUDU_ADE_AUTO_UPDATE_DISABLED) {
       return
     }
 

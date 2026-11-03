@@ -10,6 +10,12 @@ const source = path.join(scriptDir, 'orca-dev.mjs')
 const commandPath =
   process.platform === 'darwin' || process.platform === 'linux' ? '/usr/local/bin/orca-dev' : null
 
+// Dudu ADE fork: building must not create global commands on this Mac.
+if (commandPath) {
+  console.log('[orca-dev] Dudu ADE skips the global orca-dev symlink.')
+  process.exit(0)
+}
+
 if (!commandPath) {
   console.log('[orca-dev] Skipping global symlink (unsupported platform).')
   process.exit(0)

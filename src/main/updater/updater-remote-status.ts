@@ -1,3 +1,4 @@
+import { DUDU_ADE_AUTO_UPDATE_DISABLED } from './dudu-ade-update-policy'
 import { app } from 'electron'
 import type { UpdateCheckOptions, UpdateStatus } from '../../shared/update-status-types'
 import type {
@@ -16,7 +17,7 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   }
 
   protected getRemoteServerUpdateSupport(): RemoteServerUpdateSupport {
-    if (!app.isPackaged) {
+    if (!app.isPackaged || DUDU_ADE_AUTO_UPDATE_DISABLED) {
       return {
         installMode: this.updateInstallMode,
         automatic: false,

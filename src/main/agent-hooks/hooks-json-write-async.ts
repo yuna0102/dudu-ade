@@ -1,3 +1,4 @@
+import { isDuduAdeOwnedAgentConfigPath } from './dudu-ade-agent-config-guard'
 import { randomUUID } from 'node:crypto'
 import {
   lstat,
@@ -18,6 +19,9 @@ export async function writeHooksJsonAsync(
   config: Record<string, unknown>,
   options?: { serialized?: string }
 ): Promise<void> {
+  if (!isDuduAdeOwnedAgentConfigPath(configPath)) {
+    return
+  }
   const link = await lstat(configPath).catch((error: unknown) => {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return null
