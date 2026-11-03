@@ -8,6 +8,7 @@ import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore, type DuduAdePanel } from './dudu-ade-store'
 import { InfiniteBoard } from './InfiniteBoard'
 import { useAssetScanner } from './use-asset-scanner'
+import { useTerminalModelPoller } from './use-board-terminals'
 
 const PANELS: { id: DuduAdePanel; label: string; icon: typeof Images }[] = [
   { id: 'board', label: DUDU_ADE_COPY.boardTab, icon: LayoutDashboard },
@@ -39,6 +40,7 @@ export function DuduAdeOverlay({
   reserveWindowControls: boolean
 }): React.JSX.Element | null {
   useAssetScanner()
+  useTerminalModelPoller()
   const panel = useDuduAdeStore((s) => s.panel)
   const openPanel = useDuduAdeStore((s) => s.openPanel)
   const closePanel = useDuduAdeStore((s) => s.closePanel)
@@ -49,7 +51,8 @@ export function DuduAdeOverlay({
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && event.target === document.body) {
+      // The large asset preview handles its own Escape first.
+      if (event.key === 'Escape' && event.target === document.body && !useDuduAdeStore.getState().previewAssetId) {
         closePanel()
       }
     }

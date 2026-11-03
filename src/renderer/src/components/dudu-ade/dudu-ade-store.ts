@@ -2,65 +2,41 @@ import { create } from 'zustand'
 import type { CollectedAssetKind } from './asset-path-extraction'
 import {
   ASSET_CARD_SIZE,
+  CATEGORY_COLORS,
+  NOTE_CARD_SIZE,
+  NOTE_KEY_PREFIX,
+  assetCardKey,
   emptyBoardLayout,
   findFreeSlot,
-  isBoardLayout,
-  type BoardCardGeometry,
+  isTerminalCardKey,
+  newBoardId,
   type BoardLayout,
-  type BoardViewport
+  type BoardWorkspaces
 } from './board-layout-state'
+import { BOARDS_STORAGE_KEY, loadBoardWorkspaces } from './board-workspaces-storage'
 import { readPersistedJson, writePersistedJsonSoon } from './dudu-ade-persistence'
+import type { AssetDockState, CollectedAsset, DuduAdeState } from './dudu-ade-store-types'
 
-export type DuduAdePanel = 'board' | 'assets'
+export type {
+  AssetDockState,
+  CollectedAsset,
+  CollectedAssetSource,
+  DuduAdePanel,
+  FocusRequest
+} from './dudu-ade-store-types'
 
-export type CollectedAssetSource = {
-  terminalTitle: string | null
-  worktreeId: string
-  worktreePath: string
-  branch: string
-  tabId: string
-  leafId: string
-}
-
-export type CollectedAsset = {
-  id: string
-  kind: CollectedAssetKind
-  location: string
-  firstSeenAt: number
-  lastSeenAt: number
-  source: CollectedAssetSource
-}
-
-const BOARD_STORAGE_KEY = 'dudu-ade:board:v1'
 const ASSETS_STORAGE_KEY = 'dudu-ade:assets:v1'
+const DOCK_STORAGE_KEY = 'dudu-ade:dock:v1'
 const MAX_ASSETS = 500
 
-type DuduAdeState = {
-  panel: DuduAdePanel | null
-  board: BoardLayout
-  assets: CollectedAsset[]
-  openPanel: (panel: DuduAdePanel) => void
-  closePanel: () => void
-  setViewport: (viewport: BoardViewport) => void
-  setTerminalCard: (key: string, geometry: BoardCardGeometry) => void
-  setTerminalCards: (cards: Record<string, BoardCardGeometry>) => void
-  hideTerminal: (key: string) => void
-  showAllTerminals: () => void
-  addAssetCard: (assetId: string) => void
-  setAssetCard: (assetId: string, geometry: BoardCardGeometry) => void
-  removeAssetCard: (assetId: string) => void
-  recordAssets: (found: Omit<CollectedAsset, 'firstSeenAt' | 'lastSeenAt'>[], now: number) => void
-  forgetAsset: (assetId: string) => void
-  clearAssets: () => void
+function isDockState(value: unknown): boolean {
+  const dock = value as Partial<AssetDockState> | null
+  return !!dock && typeof dock.width === 'number' && Array.isArray(dock.pinnedIds)
 }
 
-function isAssetList(value: unknown): boolean {
-  return Array.isArray(value)
-}
-
-function persistBoard(board: BoardLayout): BoardLayout {
-  writePersistedJsonSoon(BOARD_STORAGE_KEY, board)
-  return board
+function persistWorkspaces(workspaces: BoardWorkspaces): BoardWorkspaces {
+  writePersistedJsonSoon(BOARDS_STORAGE_KEY, workspaces)
+  return workspaces
 }
 
 function persistAssets(assets: CollectedAsset[]): CollectedAsset[] {
@@ -68,66 +44,194 @@ function persistAssets(assets: CollectedAsset[]): CollectedAsset[] {
   return assets
 }
 
+function activeBoard(workspaces: BoardWorkspaces): BoardLayout {
+  return workspaces.boards.find((board) => board.id === workspaces.activeId) ?? workspaces.boards[0]
+}
+
+/** Applies a change to the active board and persists every board. */
+function withActiveBoard(
+  state: DuduAdeState,
+  update: (board: BoardLayout) => Partial<BoardLayout>
+): Pick<DuduAdeState, 'workspaces' | 'board'> {
+  const current = activeBoard(state.workspaces)
+  const board = { ...current, ...update(current) }
+  const workspaces = persistWorkspaces({
+    ...state.workspaces,
+    boards: state.workspaces.boards.map((entry) => (entry.id === board.id ? board : entry))
+  })
+  return { workspaces, board }
+}
+
+/** Drops a card key from every board (forgotten assets). */
+function withoutCardEverywhere(state: DuduAdeState, keys: Set<string>): Pick<DuduAdeState, 'workspaces' | 'board'> {
+  const strip = (board: BoardLayout): BoardLayout => ({
+    ...board,
+    cards: Object.fromEntries(Object.entries(board.cards).filter(([key]) => !keys.has(key))),
+    categoryOf: Object.fromEntries(Object.entries(board.categoryOf).filter(([key]) => !keys.has(key)))
+  })
+  const workspaces = persistWorkspaces({ ...state.workspaces, boards: state.workspaces.boards.map(strip) })
+  return { workspaces, board: activeBoard(workspaces) }
+}
+
+const initialWorkspaces = loadBoardWorkspaces()
+
 export const useDuduAdeStore = create<DuduAdeState>()((set) => ({
   panel: null,
-  board: readPersistedJson(BOARD_STORAGE_KEY, emptyBoardLayout(), isBoardLayout),
-  assets: readPersistedJson<CollectedAsset[]>(ASSETS_STORAGE_KEY, [], isAssetList),
+  workspaces: initialWorkspaces,
+  board: activeBoard(initialWorkspaces),
+  assets: readPersistedJson<CollectedAsset[]>(ASSETS_STORAGE_KEY, [], Array.isArray),
+  dock: readPersistedJson<AssetDockState>(
+    DOCK_STORAGE_KEY,
+    { open: true, width: 320, pinnedIds: [], seenAt: Date.now() },
+    isDockState
+  ),
+  previewAssetId: null,
+  focusRequest: null,
+  terminalModels: {},
   openPanel: (panel) => set({ panel }),
-  closePanel: () => set({ panel: null }),
-  setViewport: (viewport) => set((state) => ({ board: persistBoard({ ...state.board, viewport }) })),
-  setTerminalCard: (key, geometry) =>
-    set((state) => ({
-      board: persistBoard({
-        ...state.board,
-        terminalCards: { ...state.board.terminalCards, [key]: geometry }
-      })
-    })),
-  setTerminalCards: (cards) =>
-    set((state) => ({
-      board: persistBoard({
-        ...state.board,
-        terminalCards: { ...state.board.terminalCards, ...cards }
-      })
-    })),
-  hideTerminal: (key) =>
-    set((state) => ({
-      board: persistBoard({
-        ...state.board,
-        hiddenTerminalKeys: [...new Set([...state.board.hiddenTerminalKeys, key])]
-      })
-    })),
-  showAllTerminals: () =>
-    set((state) => ({ board: persistBoard({ ...state.board, hiddenTerminalKeys: [] }) })),
-  addAssetCard: (assetId) =>
+  closePanel: () => set({ panel: null, previewAssetId: null }),
+  switchBoard: (id) =>
     set((state) => {
-      if (state.board.assetCards.some((card) => card.assetId === assetId)) {
+      const workspaces = persistWorkspaces({ ...state.workspaces, activeId: id })
+      return { workspaces, board: activeBoard(workspaces) }
+    }),
+  addBoard: (name) =>
+    set((state) => {
+      const board = emptyBoardLayout(name, false)
+      const workspaces = persistWorkspaces({
+        activeId: board.id,
+        boards: [...state.workspaces.boards, board]
+      })
+      return { workspaces, board }
+    }),
+  renameBoard: (id, name) =>
+    set((state) => {
+      const workspaces = persistWorkspaces({
+        ...state.workspaces,
+        boards: state.workspaces.boards.map((board) => (board.id === id ? { ...board, name } : board))
+      })
+      return { workspaces, board: activeBoard(workspaces) }
+    }),
+  deleteBoard: (id) =>
+    set((state) => {
+      const boards = state.workspaces.boards.filter((board) => board.id !== id)
+      if (boards.length === 0) {
         return {}
       }
-      const occupied = [...Object.values(state.board.terminalCards), ...state.board.assetCards]
-      const slot = findFreeSlot(occupied, ASSET_CARD_SIZE, 6)
-      return {
-        board: persistBoard({
-          ...state.board,
-          assetCards: [...state.board.assetCards, { ...slot, assetId }]
-        })
-      }
+      const activeId = state.workspaces.activeId === id ? boards[0].id : state.workspaces.activeId
+      const workspaces = persistWorkspaces({ activeId, boards })
+      return { workspaces, board: activeBoard(workspaces) }
     }),
-  setAssetCard: (assetId, geometry) =>
-    set((state) => ({
-      board: persistBoard({
-        ...state.board,
-        assetCards: state.board.assetCards.map((card) =>
-          card.assetId === assetId ? { ...geometry, assetId } : card
+  updateBoard: (update) => set((state) => withActiveBoard(state, update)),
+  setViewport: (viewport) => set((state) => withActiveBoard(state, () => ({ viewport }))),
+  setCard: (key, geometry) =>
+    set((state) => withActiveBoard(state, (board) => ({ cards: { ...board.cards, [key]: geometry } }))),
+  setCards: (cards) =>
+    set((state) => withActiveBoard(state, (board) => ({ cards: { ...board.cards, ...cards } }))),
+  removeCard: (key) =>
+    set((state) =>
+      withActiveBoard(state, (board) => {
+        if (isTerminalCardKey(key)) {
+          return { hiddenKeys: [...new Set([...board.hiddenKeys, key])] }
+        }
+        const { [key]: _removed, ...cards } = board.cards
+        const { [key]: _note, ...notes } = board.notes
+        const { [key]: _category, ...categoryOf } = board.categoryOf
+        return { cards, notes, categoryOf }
+      })
+    ),
+  showTerminal: (key, geometry) =>
+    set((state) =>
+      withActiveBoard(state, (board) => ({
+        hiddenKeys: board.hiddenKeys.filter((hidden) => hidden !== key),
+        cards: { ...board.cards, [key]: geometry }
+      }))
+    ),
+  addAssetCard: (assetId, at) =>
+    set((state) =>
+      withActiveBoard(state, (board) => {
+        const key = assetCardKey(assetId)
+        if (board.cards[key] && !at) {
+          return {}
+        }
+        const geometry = at
+          ? { ...ASSET_CARD_SIZE, ...at }
+          : findFreeSlot(Object.values(board.cards), ASSET_CARD_SIZE, 6)
+        return { cards: { ...board.cards, [key]: geometry } }
+      })
+    ),
+  addNote: (kind, at, note) =>
+    set((state) =>
+      withActiveBoard(state, (board) => {
+        const key = `${NOTE_KEY_PREFIX}${newBoardId()}`
+        const size =
+          kind === 'kanban' || kind === 'web' ? { w: 640, h: 400 } : kind === 'text' ? { w: 360, h: 160 } : NOTE_CARD_SIZE
+        return {
+          cards: { ...board.cards, [key]: { ...size, ...at } },
+          notes: { ...board.notes, [key]: { kind, items: [], ...note } }
+        }
+      })
+    ),
+  updateNote: (key, patch) =>
+    set((state) =>
+      withActiveBoard(state, (board) =>
+        board.notes[key] ? { notes: { ...board.notes, [key]: { ...board.notes[key], ...patch } } } : {}
+      )
+    ),
+  createCategory: (name, anchor) => {
+    const id = newBoardId()
+    set((state) =>
+      withActiveBoard(state, (board) => ({
+        categories: [
+          ...board.categories,
+          { id, name, anchor, color: CATEGORY_COLORS[board.categories.length % CATEGORY_COLORS.length] }
+        ]
+      }))
+    )
+    return id
+  },
+  updateCategory: (id, patch) =>
+    set((state) =>
+      withActiveBoard(state, (board) => ({
+        categories: board.categories.map((category) =>
+          category.id === id ? { ...category, ...patch } : category
         )
+      }))
+    ),
+  moveCategory: (id, keys, dx, dy) =>
+    set((state) =>
+      withActiveBoard(state, (board) => {
+        const cards = { ...board.cards }
+        for (const key of keys) {
+          cards[key] = { ...cards[key], x: cards[key].x + dx, y: cards[key].y + dy }
+        }
+        const categories = board.categories.map((category) =>
+          category.id === id ? { ...category, anchor: { x: category.anchor.x + dx, y: category.anchor.y + dy } } : category
+        )
+        return { cards, categories }
       })
-    })),
-  removeAssetCard: (assetId) =>
-    set((state) => ({
-      board: persistBoard({
-        ...state.board,
-        assetCards: state.board.assetCards.filter((card) => card.assetId !== assetId)
+    ),
+  deleteCategory: (id) =>
+    set((state) =>
+      withActiveBoard(state, (board) => ({
+        categories: board.categories.filter((category) => category.id !== id),
+        // Members stay on the board, unclassified, and are not auto-sorted back in.
+        categoryOf: Object.fromEntries(
+          Object.entries(board.categoryOf).map(([key, value]) => [key, value === id ? null : value])
+        )
+      }))
+    ),
+  assignCategory: (keys, categoryId) =>
+    set((state) =>
+      withActiveBoard(state, (board) => {
+        const categoryOf = { ...board.categoryOf }
+        for (const key of keys) {
+          categoryOf[key] = categoryId
+        }
+        return { categoryOf }
       })
-    })),
+    ),
+  focusCard: (key) => set({ focusRequest: { key, at: Date.now() }, previewAssetId: null }),
   recordAssets: (found, now) =>
     set((state) => {
       if (found.length === 0) {
@@ -150,16 +254,33 @@ export const useDuduAdeStore = create<DuduAdeState>()((set) => ({
   forgetAsset: (assetId) =>
     set((state) => ({
       assets: persistAssets(state.assets.filter((asset) => asset.id !== assetId)),
-      board: persistBoard({
-        ...state.board,
-        assetCards: state.board.assetCards.filter((card) => card.assetId !== assetId)
-      })
+      ...withoutCardEverywhere(state, new Set([assetCardKey(assetId)]))
     })),
   clearAssets: () =>
     set((state) => ({
       assets: persistAssets([]),
-      board: persistBoard({ ...state.board, assetCards: [] })
-    }))
+      ...withoutCardEverywhere(state, new Set(state.assets.map((asset) => assetCardKey(asset.id))))
+    })),
+  setDock: (patch) =>
+    set((state) => {
+      const dock = { ...state.dock, ...patch }
+      writePersistedJsonSoon(DOCK_STORAGE_KEY, dock)
+      return { dock }
+    }),
+  togglePinAsset: (assetId) =>
+    set((state) => {
+      const pinned = state.dock.pinnedIds.includes(assetId)
+      const dock = {
+        ...state.dock,
+        pinnedIds: pinned
+          ? state.dock.pinnedIds.filter((id) => id !== assetId)
+          : [assetId, ...state.dock.pinnedIds]
+      }
+      writePersistedJsonSoon(DOCK_STORAGE_KEY, dock)
+      return { dock }
+    }),
+  setPreviewAsset: (assetId) => set({ previewAssetId: assetId }),
+  setTerminalModels: (models) => set({ terminalModels: models })
 }))
 
 export function collectedAssetId(kind: CollectedAssetKind, location: string): string {

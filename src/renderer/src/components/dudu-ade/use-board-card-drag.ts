@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
 import type { BoardCardGeometry } from './board-layout-state'
 
-const MIN_CARD_SIZE = { w: 240, h: 160 }
+const MIN_CARD_SIZE = { w: 200, h: 120 }
+
+export type BoardCardChange = 'move' | 'resize' | 'collapse'
 
 /** Move (header) and resize (corner) in board units; commits once on release so storage writes stay rare. */
 export function useBoardCardDrag(args: {
   geometry: BoardCardGeometry
   zoom: number
-  onCommit: (geometry: BoardCardGeometry) => void
+  onCommit: (geometry: BoardCardGeometry, change: BoardCardChange) => void
 }): {
   live: BoardCardGeometry
   dragging: boolean
@@ -50,7 +52,7 @@ export function useBoardCardDrag(args: {
       draftRef.current = null
       setDraft(null)
       if (committed) {
-        args.onCommit(committed)
+        args.onCommit(committed, mode)
       }
     }
     target.addEventListener('pointermove', onMove)

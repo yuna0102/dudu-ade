@@ -1,7 +1,8 @@
 import { memo } from 'react'
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, Maximize2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { BoardAssetCardRecord } from './board-layout-state'
+import { assetCardKey, type BoardCardGeometry } from './board-layout-state'
+import type { BoardCardChange } from './use-board-card-drag'
 import { AssetPreview, assetDisplayName, assetKindLabel } from './AssetPreview'
 import { openCollectedAsset } from './asset-actions'
 import { BoardCardFrame } from './BoardCardFrame'
@@ -11,21 +12,26 @@ import { useDuduAdeStore, type CollectedAsset } from './dudu-ade-store'
 export const BoardAssetCard = memo(function BoardAssetCard({
   asset,
   card,
-  zoom
+  zoom,
+  highlighted,
+  onCommitCard
 }: {
   asset: CollectedAsset
-  card: BoardAssetCardRecord
+  card: BoardCardGeometry
   zoom: number
+  highlighted: boolean
+  onCommitCard: (key: string, geometry: BoardCardGeometry, change: BoardCardChange) => void
 }): React.JSX.Element {
-  const setAssetCard = useDuduAdeStore((s) => s.setAssetCard)
-  const removeAssetCard = useDuduAdeStore((s) => s.removeAssetCard)
+  const removeCard = useDuduAdeStore((s) => s.removeCard)
+  const setPreviewAsset = useDuduAdeStore((s) => s.setPreviewAsset)
   const sourceLabel = asset.source.terminalTitle || asset.source.branch
   return (
     <BoardCardFrame
       geometry={card}
       zoom={zoom}
-      onCommit={(next) => setAssetCard(asset.id, next)}
-      onRemove={() => removeAssetCard(asset.id)}
+      highlighted={highlighted}
+      onCommit={(next, change) => onCommitCard(assetCardKey(asset.id), next, change)}
+      onRemove={() => removeCard(assetCardKey(asset.id))}
       icon={
         <span className="shrink-0 rounded-full bg-muted px-1.5 py-px text-3xs text-muted-foreground">
           {assetKindLabel(asset.kind)}
@@ -34,6 +40,16 @@ export const BoardAssetCard = memo(function BoardAssetCard({
       title={assetDisplayName(asset)}
       subtitle={sourceLabel ?? undefined}
       actions={
+        <>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={DUDU_ADE_COPY.previewLarge}
+          title={DUDU_ADE_COPY.previewLarge}
+          onClick={() => setPreviewAsset(asset.id)}
+        >
+          <Maximize2 />
+        </Button>
         <Button
           variant="ghost"
           size="icon-xs"
@@ -43,6 +59,7 @@ export const BoardAssetCard = memo(function BoardAssetCard({
         >
           <ExternalLink />
         </Button>
+        </>
       }
     >
       <AssetPreview asset={asset} detailed className="h-full w-full" />

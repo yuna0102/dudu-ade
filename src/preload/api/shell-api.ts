@@ -1,6 +1,7 @@
 import type { RepoIconPickResult } from '../../shared/repo-icon-pick-failure-copy'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { ShellPathExistence } from '../../shared/path-existence-batch'
+import type { TerminalAgentModel } from '../../shared/dudu-ade-terminal-models'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
@@ -36,4 +37,6 @@ export type ShellApi = {
   pickAudio: () => Promise<string | null>
   pickDirectory: (args: { defaultPath?: string }) => Promise<string | null>
   copyFile: (args: { srcPath: string; destPath: string }) => Promise<void>
+  /** Dudu ADE desktop only: model per pane key (`tabId:leafId`) of running Claude Code sessions. */
+  duduAdeTerminalAgentModels?: () => Promise<Record<string, TerminalAgentModel>>
 }

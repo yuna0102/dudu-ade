@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Copy, ExternalLink, LayoutDashboard, RefreshCw, SquareTerminal, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils'
 import type { CollectedAssetKind } from './asset-path-extraction'
 import { AssetPreview, assetDisplayName, assetKindLabel } from './AssetPreview'
 import { copyAssetLocation, openCollectedAsset, revealAssetSourceTerminal } from './asset-actions'
-import { formatClockKo, formatRelativeKo } from './asset-time-label'
+import { formatClockKo, formatRelativeKo, useNowEveryMinute } from './asset-time-label'
+import { assetCardKey } from './board-layout-state'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore, type CollectedAsset } from './dudu-ade-store'
 import { scanTerminalsForAssets } from './use-asset-scanner'
@@ -115,13 +116,12 @@ function AssetTile({
 
 export function AssetGallery(): React.JSX.Element {
   const assets = useDuduAdeStore((s) => s.assets)
-  const assetCards = useDuduAdeStore((s) => s.board.assetCards)
+  const cards = useDuduAdeStore((s) => s.board.cards)
   const clearAssets = useDuduAdeStore((s) => s.clearAssets)
   const [filter, setFilter] = useState<CollectedAssetKind | 'all'>('all')
   const [scanning, setScanning] = useState(false)
-  const onBoardIds = useMemo(() => new Set(assetCards.map((card) => card.assetId)), [assetCards])
   const visible = filter === 'all' ? assets : assets.filter((asset) => asset.kind === filter)
-  const now = Date.now()
+  const now = useNowEveryMinute()
 
   const scanNow = (): void => {
     setScanning(true)
@@ -164,7 +164,7 @@ export function AssetGallery(): React.JSX.Element {
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
             {visible.map((asset) => (
-              <AssetTile key={asset.id} asset={asset} onBoard={onBoardIds.has(asset.id)} now={now} />
+              <AssetTile key={asset.id} asset={asset} onBoard={!!cards[assetCardKey(asset.id)]} now={now} />
             ))}
           </div>
         </div>

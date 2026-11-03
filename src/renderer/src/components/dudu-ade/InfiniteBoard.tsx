@@ -1,27 +1,41 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Eye, LayoutGrid, Maximize, Minus, Plus, RefreshCw } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import {
-  BOARD_CARD_GAP,
   TERMINAL_CARD_SIZE,
-  arrangeInGrid,
+  arrangeGroups,
+  assetCardKey,
+  centerViewportOn,
   findFreeSlot,
   fitViewportToCards,
+  hitTestFrames,
   zoomViewportAt,
   type BoardCardGeometry,
-  type BoardViewport
+  type BoardRect,
+  type BoardViewport,
+  type LayoutPreset
 } from './board-layout-state'
+import { paneKeyOf } from './board-agent-labels'
+import { arrangeBoard } from './board-sync'
+import { ASSET_DRAG_TYPE, AssetDock } from './AssetDock'
+import { AssetLightbox } from './AssetLightbox'
 import { BoardAssetCard } from './BoardAssetCard'
-import { BoardTerminalCard } from './BoardTerminalCard'
+import { BoardCategoryFrame } from './BoardCategoryFrame'
+import { BoardMissionMap } from './BoardMissionMap'
+import { ALL_WORKSPACES, BoardToolbar } from './BoardToolbar'
+import { useBoardAutoSync, useBoardViewModel } from './use-board-view-model'
+import { BoardNoteCard } from './BoardNoteCard'
+import { BoardTerminalCard, boardTerminalTitle } from './BoardTerminalCard'
+import { BoardWorkspaceTabs } from './BoardWorkspaceTabs'
+import type { BoardCardChange } from './use-board-card-drag'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore } from './dudu-ade-store'
-import { useBoardTerminals } from './use-board-terminals'
+import { useBoardTerminalMeta, useBoardTerminals } from './use-board-terminals'
 
-const ALL_WORKSPACES = '__all__'
 const WHEEL_ZOOM_SPEED = 0.0015
 const GRID_DOT_SPACING = 24
+const HIGHLIGHT_MS = 1800
 
 function isInsideCard(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-board-card]') !== null
@@ -31,63 +45,59 @@ export function InfiniteBoard(): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement>(null)
   const board = useDuduAdeStore((s) => s.board)
   const assets = useDuduAdeStore((s) => s.assets)
+  const terminalModels = useDuduAdeStore((s) => s.terminalModels)
+  const focusRequest = useDuduAdeStore((s) => s.focusRequest)
   const setViewport = useDuduAdeStore((s) => s.setViewport)
-  const setTerminalCards = useDuduAdeStore((s) => s.setTerminalCards)
-  const showAllTerminals = useDuduAdeStore((s) => s.showAllTerminals)
+  const setCard = useDuduAdeStore((s) => s.setCard)
+  const setCards = useDuduAdeStore((s) => s.setCards)
+  const updateBoard = useDuduAdeStore((s) => s.updateBoard)
+  const showTerminal = useDuduAdeStore((s) => s.showTerminal)
+  const addNote = useDuduAdeStore((s) => s.addNote)
+  const addAssetCard = useDuduAdeStore((s) => s.addAssetCard)
+  const createCategory = useDuduAdeStore((s) => s.createCategory)
+  const updateCategory = useDuduAdeStore((s) => s.updateCategory)
+  const deleteCategory = useDuduAdeStore((s) => s.deleteCategory)
+  const moveCategory = useDuduAdeStore((s) => s.moveCategory)
+  const assignCategory = useDuduAdeStore((s) => s.assignCategory)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const { terminals, loaded, refresh } = useBoardTerminals()
+  const meta = useBoardTerminalMeta(terminals)
   const [workspaceFilter, setWorkspaceFilter] = useState(ALL_WORKSPACES)
+  const [highlightKey, setHighlightKey] = useState<string | null>(null)
+  const [screen, setScreen] = useState({ width: 0, height: 0 })
   // Pan updates stay local while dragging; the store (and storage) gets the final viewport.
   const [panViewport, setPanViewport] = useState<BoardViewport | null>(null)
   const viewport = panViewport ?? board.viewport
   const viewportStateRef = useRef(viewport)
   viewportStateRef.current = viewport
 
-  const workspaceName = (worktreeId: string, worktreePath: string): string =>
-    findWorktreeById(worktreesByRepo, worktreeId)?.displayName ||
-    worktreePath.split('/').pop() ||
-    worktreeId
-
-  const workspaces = useMemo(() => {
-    const byId = new Map<string, string>()
-    for (const terminal of terminals) {
-      byId.set(
-        terminal.worktreeId,
-        findWorktreeById(worktreesByRepo, terminal.worktreeId)?.displayName ||
-          terminal.worktreePath.split('/').pop() ||
-          terminal.worktreeId
-      )
-    }
-    return [...byId.entries()]
-  }, [terminals, worktreesByRepo])
-
-  const hidden = useMemo(() => new Set(board.hiddenTerminalKeys), [board.hiddenTerminalKeys])
-  const visibleTerminals = terminals.filter(
-    (terminal) =>
-      !hidden.has(terminal.key) &&
-      (workspaceFilter === ALL_WORKSPACES || terminal.worktreeId === workspaceFilter)
-  )
-  const hiddenCount = terminals.filter((terminal) => hidden.has(terminal.key)).length
-  const assetsById = useMemo(() => new Map(assets.map((asset) => [asset.id, asset])), [assets])
-
-  // New terminals get the next free slot once; saved positions always win.
   useEffect(() => {
-    const unplaced = terminals.filter((terminal) => !board.terminalCards[terminal.key])
-    if (unplaced.length === 0) {
+    const element = viewportRef.current
+    if (!element) {
       return
     }
-    const occupied: BoardCardGeometry[] = [
-      ...Object.values(board.terminalCards),
-      ...board.assetCards
-    ]
-    const placed: Record<string, BoardCardGeometry> = {}
-    for (const terminal of unplaced) {
-      const slot = findFreeSlot(occupied, TERMINAL_CARD_SIZE)
-      placed[terminal.key] = slot
-      occupied.push(slot)
-    }
-    setTerminalCards(placed)
-  }, [terminals, board.terminalCards, board.assetCards, setTerminalCards])
+    const observer = new ResizeObserver(() =>
+      setScreen({ width: element.clientWidth, height: element.clientHeight })
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  const workspaceName = useCallback(
+    (worktreeId: string, worktreePath: string): string =>
+      findWorktreeById(worktreesByRepo, worktreeId)?.displayName ||
+      worktreePath.split('/').pop() ||
+      worktreeId,
+    [worktreesByRepo]
+  )
+
+  const terminalsByKey = useMemo(() => new Map(terminals.map((terminal) => [terminal.key, terminal])), [terminals])
+  const assetsById = useMemo(() => new Map(assets.map((asset) => [asset.id, asset])), [assets])
+
+  useBoardAutoSync({ board, terminals, meta, loaded, workspaceName, updateBoard })
+
+  const { terminalKeySet, liveKeys, collapsedKeys, frames, summaries, missionGroups, minimapRects, workspaces } =
+    useBoardViewModel({ board, terminals, terminalsByKey, assetsById, workspaceFilter, meta, terminalModels, workspaceName })
 
   // Native listener: React wheel handlers are passive and cannot stop page zoom.
   useEffect(() => {
@@ -119,6 +129,78 @@ export function InfiniteBoard(): React.JSX.Element {
     return () => element.removeEventListener('wheel', onWheel)
   }, [setViewport])
 
+  const centerOn = useCallback(
+    (rect: BoardRect): void => {
+      if (screen.width > 0) {
+        setViewport(centerViewportOn(rect, screen))
+      }
+    },
+    [screen, setViewport]
+  )
+
+  // Focus requests come from the dock, the large preview and the mission map; only a new request moves the board.
+  const focusContextRef = useRef({ board, liveKeys, centerOn, updateCategory })
+  focusContextRef.current = { board, liveKeys, centerOn, updateCategory }
+  useEffect(() => {
+    if (!focusRequest) {
+      return
+    }
+    const context = focusContextRef.current
+    const geometry = context.board.cards[focusRequest.key]
+    if (!geometry || !context.liveKeys.includes(focusRequest.key)) {
+      toast(DUDU_ADE_COPY.notOnBoard)
+      return
+    }
+    const categoryId = context.board.categoryOf[focusRequest.key]
+    if (categoryId && context.board.categories.find((category) => category.id === categoryId)?.collapsed) {
+      context.updateCategory(categoryId, { collapsed: false })
+    }
+    context.centerOn(geometry)
+    setHighlightKey(focusRequest.key)
+    const timer = setTimeout(() => setHighlightKey(null), HIGHLIGHT_MS)
+    return () => clearTimeout(timer)
+  }, [focusRequest])
+
+  const toBoardPoint = (clientX: number, clientY: number): { x: number; y: number } => {
+    const rect = viewportRef.current?.getBoundingClientRect()
+    const current = viewportStateRef.current
+    return {
+      x: (clientX - (rect?.left ?? 0) - current.x) / current.zoom,
+      y: (clientY - (rect?.top ?? 0) - current.y) / current.zoom
+    }
+  }
+  const screenCenterPoint = (): { x: number; y: number } => ({
+    x: (screen.width / 2 - viewport.x) / viewport.zoom,
+    y: (screen.height / 2 - viewport.y) / viewport.zoom
+  })
+
+  /** Moving a card's title bar into a frame files it there; dropping it outside every frame unfiles it. */
+  const commitCard = useCallback(
+    (key: string, geometry: BoardCardGeometry, change: BoardCardChange): void => {
+      setCard(key, geometry)
+      if (change !== 'move') {
+        return
+      }
+      const point = { x: geometry.x + geometry.w / 2, y: geometry.y + 16 }
+      const target = hitTestFrames(
+        point,
+        frames.filter(({ category }) => !category.collapsed).map(({ category, rect }) => ({ id: category.id, rect }))
+      )
+      if ((board.categoryOf[key] ?? null) !== target) {
+        assignCategory([key], target)
+      }
+    },
+    [frames, board.categoryOf, setCard, assignCategory]
+  )
+
+  // Stable for memoized cards: panning re-renders the board, not every terminal preview.
+  const commitRef = useRef(commitCard)
+  commitRef.current = commitCard
+  const onCommitCard = useCallback(
+    (key: string, geometry: BoardCardGeometry, change: BoardCardChange) => commitRef.current(key, geometry, change),
+    []
+  )
+
   const startPan = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0 || isInsideCard(event.target)) {
       return
@@ -145,143 +227,207 @@ export function InfiniteBoard(): React.JSX.Element {
   }
 
   const zoomBy = (factor: number): void => {
-    const rect = viewportRef.current?.getBoundingClientRect()
-    const anchor = rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 0, y: 0 }
-    setViewport(zoomViewportAt(viewport, viewport.zoom * factor, anchor))
+    setViewport(zoomViewportAt(viewport, viewport.zoom * factor, { x: screen.width / 2, y: screen.height / 2 }))
   }
 
   const fitAll = (): void => {
-    const rect = viewportRef.current?.getBoundingClientRect()
-    if (!rect) {
-      return
-    }
-    const cards = [
-      ...visibleTerminals.map((terminal) => board.terminalCards[terminal.key]).filter(Boolean),
-      ...board.assetCards
-    ]
-    const next = fitViewportToCards(cards, { width: rect.width, height: rect.height })
+    const next = fitViewportToCards(
+      [...liveKeys.map((key) => board.cards[key]), ...frames.map((frame) => frame.rect)],
+      screen
+    )
     if (next) {
       setViewport(next)
     }
   }
 
-  const arrange = (): void => {
-    const columns = Math.max(1, Math.ceil(Math.sqrt(visibleTerminals.length)))
-    setTerminalCards(
-      arrangeInGrid(
-        visibleTerminals.map((terminal) => terminal.key),
-        TERMINAL_CARD_SIZE,
-        columns
-      )
-    )
-    // Asset cards line up under the terminals.
-    const rows = Math.ceil(visibleTerminals.length / columns)
-    const top = rows * (TERMINAL_CARD_SIZE.h + BOARD_CARD_GAP)
-    for (const [index, card] of board.assetCards.entries()) {
-      useDuduAdeStore.getState().setAssetCard(card.assetId, {
-        ...card,
-        x: (index % 6) * (card.w + BOARD_CARD_GAP),
-        y: top + Math.floor(index / 6) * (card.h + BOARD_CARD_GAP)
-      })
+  const applyPreset = (preset: LayoutPreset): void => {
+    updateBoard((current) => arrangeBoard(current, liveKeys, preset))
+  }
+
+  const arrangeCategory = (categoryId: string, rect: BoardRect, keys: string[]): void => {
+    const { cards } = arrangeGroups([{ id: categoryId, keys }], board.cards, 'grid', { x: rect.x, y: rect.y })
+    setCards(cards)
+  }
+
+  const addTerminalToBoard = (key: string): void => {
+    const occupied = liveKeys.map((liveKey) => board.cards[liveKey])
+    showTerminal(key, board.cards[key] ?? findFreeSlot(occupied, TERMINAL_CARD_SIZE, 3, screenCenterPoint()))
+    setTimeout(() => useDuduAdeStore.getState().focusCard(key), 0)
+  }
+
+  const offBoardTerminals = terminals.filter((terminal) => !liveKeys.includes(terminal.key))
+
+  const viewportRect: BoardRect = {
+    x: -viewport.x / viewport.zoom,
+    y: -viewport.y / viewport.zoom,
+    w: Math.max(1, screen.width) / viewport.zoom,
+    h: Math.max(1, screen.height) / viewport.zoom
+  }
+
+  const onDrop = (event: React.DragEvent<HTMLDivElement>): void => {
+    const assetId = event.dataTransfer.getData(ASSET_DRAG_TYPE)
+    if (!assetId) {
+      return
     }
+    event.preventDefault()
+    const point = toBoardPoint(event.clientX, event.clientY)
+    const at = { x: point.x - 160, y: point.y - 16 }
+    addAssetCard(assetId, at)
+    const target = hitTestFrames(
+      { x: point.x, y: point.y },
+      frames.filter(({ category }) => !category.collapsed).map(({ category, rect }) => ({ id: category.id, rect }))
+    )
+    assignCategory([assetCardKey(assetId)], target)
   }
 
   const dotSize = GRID_DOT_SPACING * viewport.zoom
   return (
-    <div
-      ref={viewportRef}
-      className="relative h-full w-full cursor-default overflow-hidden bg-background select-none"
-      style={{
-        backgroundImage:
-          'radial-gradient(circle, color-mix(in srgb, var(--muted-foreground) 28%, transparent) 1px, transparent 1px)',
-        backgroundSize: `${dotSize}px ${dotSize}px`,
-        backgroundPosition: `${viewport.x}px ${viewport.y}px`
-      }}
-      onPointerDown={startPan}
-    >
-      <div
-        className="absolute top-0 left-0"
-        style={{
-          transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
-          transformOrigin: '0 0'
-        }}
-      >
-        {visibleTerminals.map((terminal) => {
-          const geometry = board.terminalCards[terminal.key]
-          return geometry ? (
-            <BoardTerminalCard
-              key={terminal.key}
-              terminal={terminal}
-              workspaceName={workspaceName(terminal.worktreeId, terminal.worktreePath)}
-              geometry={geometry}
-              zoom={viewport.zoom}
-            />
-          ) : null
-        })}
-        {board.assetCards.map((card) => {
-          const asset = assetsById.get(card.assetId)
-          return asset ? (
-            <BoardAssetCard key={card.assetId} asset={asset} card={card} zoom={viewport.zoom} />
-          ) : null
-        })}
-      </div>
+    <div className="flex h-full w-full min-w-0">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <BoardWorkspaceTabs />
+        <div
+          ref={viewportRef}
+          className="relative min-h-0 flex-1 cursor-default overflow-hidden bg-background select-none"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle, color-mix(in srgb, var(--muted-foreground) 28%, transparent) 1px, transparent 1px)',
+            backgroundSize: `${dotSize}px ${dotSize}px`,
+            backgroundPosition: `${viewport.x}px ${viewport.y}px`
+          }}
+          onPointerDown={startPan}
+          onDragOver={(event) => {
+            if (event.dataTransfer.types.includes(ASSET_DRAG_TYPE)) {
+              event.preventDefault()
+              event.dataTransfer.dropEffect = 'copy'
+            }
+          }}
+          onDrop={onDrop}
+        >
+          <div
+            className="absolute top-0 left-0"
+            style={{
+              transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
+              transformOrigin: '0 0'
+            }}
+          >
+            {frames.map(({ category, keys, rect }) => (
+              <BoardCategoryFrame
+                key={category.id}
+                category={category}
+                rect={rect}
+                zoom={viewport.zoom}
+                summary={summaries.get(category.id) ?? { count: 0, buckets: { working: 0, attention: 0, waiting: 0 }, models: '' }}
+                onMoveBy={(dx, dy) => moveCategory(category.id, keys, dx, dy)}
+                onRename={(name) => updateCategory(category.id, { name })}
+                onColor={(color) => updateCategory(category.id, { color })}
+                onToggleCollapse={() => updateCategory(category.id, { collapsed: !category.collapsed })}
+                onArrange={() => arrangeCategory(category.id, rect, keys)}
+                onDelete={() => deleteCategory(category.id)}
+              />
+            ))}
+            {liveKeys.map((key) => {
+              if (collapsedKeys.has(key)) {
+                return null
+              }
+              const geometry = board.cards[key]
+              const highlighted = highlightKey === key
+              const terminal = terminalsByKey.get(key)
+              if (terminal) {
+                return (
+                  <BoardTerminalCard
+                    key={key}
+                    terminal={terminal}
+                    workspaceName={workspaceName(terminal.worktreeId, terminal.worktreePath)}
+                    geometry={geometry}
+                    zoom={viewport.zoom}
+                    status={meta.get(key)?.status}
+                    model={terminalModels[paneKeyOf(terminal)]}
+                    highlighted={highlighted}
+                    onCommitCard={onCommitCard}
+                  />
+                )
+              }
+              const note = board.notes[key]
+              if (note) {
+                return (
+                  <BoardNoteCard
+                    key={key}
+                    noteKey={key}
+                    note={note}
+                    geometry={geometry}
+                    zoom={viewport.zoom}
+                    highlighted={highlighted}
+                    onCommitCard={onCommitCard}
+                  />
+                )
+              }
+              const asset = assetsById.get(key.slice('asset:'.length))
+              return asset ? (
+                <BoardAssetCard
+                  key={key}
+                  asset={asset}
+                  card={geometry}
+                  zoom={viewport.zoom}
+                  highlighted={highlighted}
+                  onCommitCard={onCommitCard}
+                />
+              ) : null
+            })}
+          </div>
 
-      {loaded && terminals.length === 0 && board.assetCards.length === 0 ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-muted-foreground">
-          {DUDU_ADE_COPY.boardEmpty}
+          {loaded && terminals.length === 0 && liveKeys.length === 0 ? (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-muted-foreground">
+              {DUDU_ADE_COPY.boardEmpty}
+            </div>
+          ) : null}
+
+          <BoardToolbar
+            zoom={viewport.zoom}
+            offBoardTerminals={offBoardTerminals.map((terminal) => ({
+              key: terminal.key,
+              title: boardTerminalTitle(terminal),
+              workspace: workspaceName(terminal.worktreeId, terminal.worktreePath)
+            }))}
+            workspaces={workspaces}
+            workspaceFilter={workspaceFilter}
+            onWorkspaceFilter={setWorkspaceFilter}
+            hasHidden={board.hiddenKeys.some((key) => terminalKeySet.has(key))}
+            onShowHidden={() => updateBoard(() => ({ hiddenKeys: [] }))}
+            onRefresh={refresh}
+            onFit={fitAll}
+            onZoomBy={zoomBy}
+            onCreateCategory={() => {
+              const center = screenCenterPoint()
+              createCategory(DUDU_ADE_COPY.newCategory, { x: center.x - 180, y: center.y - 80 })
+            }}
+            onAddTerminal={addTerminalToBoard}
+            onAddNote={(kind) => {
+              const center = screenCenterPoint()
+              addNote(kind, { x: center.x - 140, y: center.y - 120 })
+            }}
+            onPreset={applyPreset}
+          />
+
+          <BoardMissionMap
+            groups={missionGroups}
+            rects={minimapRects}
+            viewportRect={viewportRect}
+            onFocus={(key) => useDuduAdeStore.getState().focusCard(key)}
+            onJump={(point) =>
+              setViewport({
+                zoom: viewport.zoom,
+                x: screen.width / 2 - point.x * viewport.zoom,
+                y: screen.height / 2 - point.y * viewport.zoom
+              })
+            }
+          />
+          <div className="pointer-events-none absolute bottom-3 left-3 text-2xs text-muted-foreground">
+            {DUDU_ADE_COPY.boardHint}
+          </div>
+          <AssetLightbox />
         </div>
-      ) : null}
-
-      <div
-        className="absolute top-3 right-3 flex items-center gap-1 rounded-lg border border-border bg-card/95 p-1 shadow-xs"
-        onPointerDown={(event) => event.stopPropagation()}
-      >
-        <select
-          className="h-6 max-w-44 rounded-md border border-border bg-background px-1.5 text-xs"
-          value={workspaceFilter}
-          onChange={(event) => setWorkspaceFilter(event.target.value)}
-          aria-label={DUDU_ADE_COPY.allWorkspaces}
-        >
-          <option value={ALL_WORKSPACES}>{DUDU_ADE_COPY.allWorkspaces}</option>
-          {workspaces.map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-        {hiddenCount > 0 ? (
-          <Button variant="ghost" size="xs" onClick={showAllTerminals}>
-            <Eye />
-            {`숨긴 터미널 ${hiddenCount}개 다시 보기`}
-          </Button>
-        ) : null}
-        <Button variant="ghost" size="icon-xs" aria-label={DUDU_ADE_COPY.refresh} title={DUDU_ADE_COPY.refresh} onClick={refresh}>
-          <RefreshCw />
-        </Button>
-        <Button variant="ghost" size="icon-xs" aria-label={DUDU_ADE_COPY.arrange} title={DUDU_ADE_COPY.arrange} onClick={arrange}>
-          <LayoutGrid />
-        </Button>
-        <Button variant="ghost" size="icon-xs" aria-label={DUDU_ADE_COPY.fitAll} title={DUDU_ADE_COPY.fitAll} onClick={fitAll}>
-          <Maximize />
-        </Button>
-        <Button variant="ghost" size="icon-xs" aria-label={DUDU_ADE_COPY.zoomOut} title={DUDU_ADE_COPY.zoomOut} onClick={() => zoomBy(1 / 1.2)}>
-          <Minus />
-        </Button>
-        <button
-          type="button"
-          className="w-11 text-center text-2xs text-muted-foreground tabular-nums hover:text-foreground"
-          title={DUDU_ADE_COPY.zoomReset}
-          onClick={() => zoomBy(1 / viewport.zoom)}
-        >
-          {Math.round(viewport.zoom * 100)}%
-        </button>
-        <Button variant="ghost" size="icon-xs" aria-label={DUDU_ADE_COPY.zoomIn} title={DUDU_ADE_COPY.zoomIn} onClick={() => zoomBy(1.2)}>
-          <Plus />
-        </Button>
       </div>
-      <div className="pointer-events-none absolute bottom-3 left-3 text-2xs text-muted-foreground">
-        {DUDU_ADE_COPY.boardHint}
-      </div>
+      <AssetDock />
     </div>
   )
 }

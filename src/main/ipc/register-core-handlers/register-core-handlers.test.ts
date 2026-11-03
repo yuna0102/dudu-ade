@@ -280,6 +280,10 @@ vi.mock('../shell', () => ({
   registerShellHandlers: registerShellHandlersMock
 }))
 
+vi.mock('../../dudu-ade/terminal-agent-models', () => ({
+  registerDuduAdeHandlers: vi.fn()
+}))
+
 vi.mock('../pet', () => ({
   registerPetHandlers: registerPetHandlersMock
 }))

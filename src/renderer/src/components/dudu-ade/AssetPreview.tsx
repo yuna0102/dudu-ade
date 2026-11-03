@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { FileText, FileType2, Film, Globe, Image as ImageIcon, Link2 } from 'lucide-react'
 import CommentMarkdown from '@/components/sidebar/CommentMarkdown'
 import { chatImageAccess, userNamedFileAccess } from '@/lib/local-file-access'
@@ -8,12 +8,15 @@ import type { CollectedAsset } from './dudu-ade-store'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 
 const MARKDOWN_PREVIEW_CHARS = 6000
+const MARKDOWN_FULL_CHARS = 400_000
+// pdf.js is heavy; only the large preview loads it.
+const PdfViewer = lazy(() => import('@/components/editor/PdfViewer'))
 const HTML_PREVIEW_CHARS = 200_000
 
 type LoadedPreview =
   | { state: 'loading' }
   | { state: 'failed' }
-  | { state: 'media'; src: string }
+  | { state: 'media'; src: string; content: string; size?: number }
   | { state: 'text'; text: string }
 
 const KIND_ICONS: Record<CollectedAssetKind, typeof FileText> = {
@@ -50,8 +53,8 @@ export function assetDisplayName(asset: Pick<CollectedAsset, 'kind' | 'location'
 }
 
 /** Which kinds read file bytes; PDFs and links stay icon cards. */
-function previewMode(kind: CollectedAssetKind, detailed: boolean): 'media' | 'text' | null {
-  if (kind === 'image' || (kind === 'video' && detailed)) {
+function previewMode(kind: CollectedAssetKind, detailed: boolean, full: boolean): 'media' | 'text' | null {
+  if (kind === 'image' || (kind === 'video' && detailed) || (kind === 'pdf' && full)) {
     return 'media'
   }
   if (kind === 'markdown' || (kind === 'html' && detailed)) {
@@ -60,8 +63,8 @@ function previewMode(kind: CollectedAssetKind, detailed: boolean): 'media' | 'te
   return null
 }
 
-function useAssetPreview(asset: CollectedAsset, detailed: boolean): LoadedPreview | null {
-  const mode = previewMode(asset.kind, detailed)
+function useAssetPreview(asset: CollectedAsset, detailed: boolean, full: boolean): LoadedPreview | null {
+  const mode = previewMode(asset.kind, detailed, full)
   const [preview, setPreview] = useState<LoadedPreview | null>(mode ? { state: 'loading' } : null)
   useEffect(() => {
     if (!mode) {
@@ -87,10 +90,15 @@ function useAssetPreview(asset: CollectedAsset, detailed: boolean): LoadedPrevie
             (result.isBinary && result.mimeType
               ? `data:${result.mimeType};base64,${result.content}`
               : null)
-          setPreview(src ? { state: 'media', src } : { state: 'failed' })
+          setPreview(
+            src || (asset.kind === 'pdf' && result.content)
+              ? { state: 'media', src: src ?? '', content: result.content, size: result.size }
+              : { state: 'failed' }
+          )
           return
         }
-        const limit = asset.kind === 'html' ? HTML_PREVIEW_CHARS : MARKDOWN_PREVIEW_CHARS
+        const limit =
+          asset.kind === 'html' ? HTML_PREVIEW_CHARS : full ? MARKDOWN_FULL_CHARS : MARKDOWN_PREVIEW_CHARS
         setPreview(
           result.isBinary ? { state: 'failed' } : { state: 'text', text: result.content.slice(0, limit) }
         )
@@ -103,7 +111,7 @@ function useAssetPreview(asset: CollectedAsset, detailed: boolean): LoadedPrevie
     return () => {
       cancelled = true
     }
-  }, [asset.location, asset.kind, mode])
+  }, [asset.location, asset.kind, mode, full])
   return preview
 }
 
@@ -123,17 +131,19 @@ function KindIconFallback({
   )
 }
 
-/** Thumbnail in the gallery; `detailed` (board cards) also renders HTML and video. */
+/** Thumbnail in the gallery; `detailed` (board cards) also renders HTML and video; `full` (large preview) adds PDF pages. */
 export function AssetPreview({
   asset,
   detailed = false,
+  full = false,
   className
 }: {
   asset: CollectedAsset
   detailed?: boolean
+  full?: boolean
   className?: string
 }): React.JSX.Element {
-  const preview = useAssetPreview(asset, detailed)
+  const preview = useAssetPreview(asset, detailed || full, full)
   let body: React.JSX.Element
   if (!preview) {
     body = <KindIconFallback kind={asset.kind} />
@@ -143,7 +153,16 @@ export function AssetPreview({
     body = <KindIconFallback kind={asset.kind} label={DUDU_ADE_COPY.previewUnavailable} />
   } else if (preview.state === 'media') {
     body =
-      asset.kind === 'video' ? (
+      asset.kind === 'pdf' ? (
+        <Suspense fallback={<div className="h-full w-full animate-pulse bg-muted/40" />}>
+          <PdfViewer
+            content={preview.content}
+            src={preview.src || undefined}
+            byteSize={preview.size}
+            filePath={asset.location}
+          />
+        </Suspense>
+      ) : asset.kind === 'video' ? (
         <video src={preview.src} className="h-full w-full object-contain" controls muted />
       ) : (
         <img

@@ -8,6 +8,7 @@ import type {
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { ShellPathExistence } from '../../shared/path-existence-batch'
 import type { PreloadApi } from '../api-types'
+import type { TerminalAgentModel } from '../../shared/dudu-ade-terminal-models'
 
 export const shellApi = {
   openPath: (path: string, ownerHostId: ExecutionHostId): Promise<void> =>
@@ -52,5 +53,8 @@ export const shellApi = {
     ipcRenderer.invoke('shell:pickDirectory', args),
 
   copyFile: (args: { srcPath: string; destPath: string }): Promise<void> =>
-    ipcRenderer.invoke('shell:copyFile', args)
+    ipcRenderer.invoke('shell:copyFile', args),
+
+  duduAdeTerminalAgentModels: (): Promise<Record<string, TerminalAgentModel>> =>
+    ipcRenderer.invoke('duduAde:terminalAgentModels')
 } satisfies PreloadApi['shell']
