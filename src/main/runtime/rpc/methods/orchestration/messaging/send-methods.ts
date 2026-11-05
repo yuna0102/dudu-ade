@@ -1,3 +1,4 @@
+import { recordTerminalHandoff } from '../../../../../dudu-ade/terminal-handoffs'
 import { defineMethod } from '../../../core'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isGroupAddress } from '../../../../orchestration/groups'
@@ -84,6 +85,9 @@ export const ORCHESTRATION_SEND_METHODS = [
         return stripMutationReplayNudge(replayedMutationReceipt)
       }
       const from = params.from ?? 'unknown'
+      if (params.to) {
+        recordTerminalHandoff(from, params.to)
+      }
       const attestedCaller =
         orchestrationCompatibilityCallerAuthority?.terminalHandle === from
           ? orchestrationCompatibilityCallerAuthority

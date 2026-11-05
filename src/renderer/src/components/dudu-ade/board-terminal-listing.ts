@@ -1,4 +1,5 @@
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import type { AgentType } from '../../../../shared/agent-status-types'
 import type {
   RuntimeTerminalListResult,
   RuntimeTerminalRead,
@@ -21,6 +22,8 @@ export type BoardTerminal = {
   leafId: string
   connected: boolean
   lastOutputAt: number | null
+  /** Set for a structured chat session card (no PTY). */
+  chat?: { sessionId: string; agent?: AgentType }
 }
 
 export function boardTerminalKey(

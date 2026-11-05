@@ -57,7 +57,8 @@ export function agentLaunchSurfaceFactory(
       tabId,
       withoutPrompt,
       firstMessage,
-      signal
+      signal,
+      resumeFrom
     }) => {
       const sessionId = requested ?? createStructuredAgentSessionId(agent, randomUUID)
       const definition = structuredAgentRuntimeMetadata(agent)?.definition
@@ -98,6 +99,7 @@ export function agentLaunchSurfaceFactory(
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),
         ...(signal ? { signal } : {}),
+        ...(resumeFrom ? { resumeFrom } : {}),
         activate:
           !callerPresentsSurface &&
           (presentation === undefined || (presentation === 'focused' && movesHostWindow))

@@ -1,3 +1,4 @@
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX } from '../../shared/terminal-scrollback-policy'
 import { ipcMain, type WebContents } from 'electron'
 import type {
   TerminalPreviewConnectResult,
@@ -23,6 +24,8 @@ function isTerminalPreviewRenderer(sender: WebContents): boolean {
   return isDashboardPopoutRenderer(sender) || isTrustedUIRenderer(sender)
 }
 /** Pop-out terminal transport with an atomic snapshot/live boundary. */
+const gridResyncTargets = new Map<string, string>()
+
 export function registerTerminalPreviewHandlers(runtime: OrcaRuntimeService): void {
   ipcMain.removeHandler('terminalPreview:connect')
   ipcMain.removeHandler('terminalPreview:unsubscribe')
@@ -104,10 +107,24 @@ export function registerTerminalPreviewHandlers(runtime: OrcaRuntimeService): vo
         runtime.registerRawTerminalViewSubscriber(ptyId),
         removeSubscription
       )
-      const unsubscribeData = runtime.subscribeToTerminalData(ptyId, (data, meta) =>
-        subscription.append(data, meta)
-      )
       let previewSize = runtime.getTerminalSize(ptyId)
+      const unsubscribeData = runtime.subscribeToTerminalData(ptyId, (data, meta) => {
+        // A real pane's resize (pty:resize) raises no resize event, yet the TUI redraws at the new width.
+        // Parsed at the preview's old width those bytes garble the card, so check the grid before every write.
+        const size = runtime.getTerminalSize(ptyId)
+        const target = size ? `${size.cols}x${size.rows}` : null
+        // Once per target: if the snapshot still comes back at another size, resyncing on every write would never settle.
+        if (
+          size &&
+          (size.cols !== previewSize?.cols || size.rows !== previewSize?.rows) &&
+          gridResyncTargets.get(ptyId) !== target
+        ) {
+          gridResyncTargets.set(ptyId, target!)
+          previewSize = size
+          subscription.requestResync()
+        }
+        subscription.append(data, meta)
+      })
       // Grid changes invalidate parsing at the old width; reconnect from a new authoritative snapshot.
       const unsubscribeResize = runtime.subscribeToTerminalResize(ptyId, (event) => {
         if (previewSize?.cols === event.cols && previewSize.rows === event.rows) {
@@ -125,7 +142,7 @@ export function registerTerminalPreviewHandlers(runtime: OrcaRuntimeService): vo
       const requestedRows = args.opts?.scrollbackRows
       const scrollbackRows =
         typeof requestedRows === 'number' && Number.isFinite(requestedRows)
-          ? Math.max(0, Math.min(1000, Math.floor(requestedRows)))
+          ? Math.max(0, Math.min(DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX, Math.floor(requestedRows)))
           : undefined
       let snapshot: TerminalPreviewSnapshot | null
       let resyncRequired = false

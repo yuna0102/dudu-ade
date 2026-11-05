@@ -149,6 +149,34 @@ describe('close terminal then continue on capable hosts', () => {
     expect(mocks.toast).not.toHaveBeenCalled()
   })
 
+  it('speaks up when the create never answers after the terminal closed', async () => {
+    mocks.closeTerminal.mockImplementation(async (_source, _current, hooks) => {
+      hooks.prepared()
+      hooks.closing()
+      mocks.source = null
+      return true
+    })
+    const answer = mocks.call.getMockImplementation()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    mocks.call.mockImplementation(async (...args: unknown[]) => {
+      await held
+      return answer?.(...args)
+    })
+    const timeouts = vi.spyOn(globalThis, 'setTimeout')
+    const run = runCliChatResume(SOURCE)
+    await vi.waitFor(() => expect(creates()).toHaveLength(1))
+    const notice = timeouts.mock.calls.find(([, ms]) => ms === 120_000)
+    timeouts.mockRestore()
+    ;(notice![0] as () => void)()
+    expect(mocks.toast).toHaveBeenCalledOnce()
+    release()
+    await main?.settle()
+    await run
+  })
+
   it('says an unverified stop once, in the chat that took the terminal’s place', async () => {
     mocks.closeTerminal.mockImplementation(async (_source, _current, hooks) => {
       hooks.closing()

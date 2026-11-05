@@ -181,6 +181,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Experimental Claude Agent Teams; native panes use a tmux-compatible shim so teammate output stays on the normal PTY path. */
   claudeAgentTeamsMode?: ClaudeAgentTeamsMode
   terminalScrollbackRows: number
+  /** Dudu ADE: the old default of 5000 was raised once; a 5000 saved after this is the user's choice. */
+  terminalScrollbackDefaultRaised?: boolean
   /** Optional app-level proxy for Electron networking and local PTYs; empty preserves system/inherited proxy env. */
   httpProxyUrl?: string
   /** Optional semicolon/comma/newline-separated bypass rules for httpProxyUrl. */

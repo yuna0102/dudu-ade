@@ -78,6 +78,37 @@ describe('orca cli agent launch', () => {
     spawnMock
   })
 
+  it('resumes a conversation as a chat, and refuses anything but a chat', async () => {
+    queueFixtures(
+      callMock,
+      okFixture('req_folders', { folderWorkspaces: [] }),
+      worktreeListFixture([buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1')]),
+      agentLaunchHostFixture(),
+      agentLaunchFixture(WORKTREE_ID)
+    )
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await main(
+      ['agent', 'launch', '--agent', 'claude', '--surface', 'chat', '--resume', 'conv-1', '--json'],
+      '/tmp/repo'
+    )
+    expect(launchCalls()[0]?.[1]).toMatchObject({
+      surface: 'chat',
+      resumeFrom: { providerSessionId: 'conv-1' }
+    })
+    callMock.mockClear()
+    const refused = await runRefused([
+      'agent',
+      'launch',
+      '--agent',
+      'claude',
+      '--resume',
+      'conv-1',
+      '--json'
+    ])
+    expect(refused).toContain('--resume needs --surface chat')
+    expect(launchCalls()).toEqual([])
+  })
+
   it('starts an agent in the current worktree through agent.launch', async () => {
     queueFixtures(
       callMock,

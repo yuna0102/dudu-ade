@@ -112,6 +112,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '',
   'Agents:',
   '  agent launch              Start an agent in a worktree, as a chat or terminal per your settings',
+  '  chat send                 Send a message to an open chat session',
   '',
   'Files:',
   '  file open                 Open a file as a tab, view stays put (--focus brings you to it)',

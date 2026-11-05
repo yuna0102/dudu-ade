@@ -1,7 +1,15 @@
 import type { RepoIconPickResult } from '../../shared/repo-icon-pick-failure-copy'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { ShellPathExistence } from '../../shared/path-existence-batch'
-import type { TerminalAgentModel } from '../../shared/dudu-ade-terminal-models'
+import type {
+  BoardMarkdownRead,
+  BoardMarkdownWrite,
+  RecentMarkdown,
+  TerminalAgentModel,
+  TerminalHandoff,
+  TranscriptAssetRequest,
+  TranscriptAssets
+} from '../../shared/dudu-ade-terminal-models'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
@@ -39,4 +47,23 @@ export type ShellApi = {
   copyFile: (args: { srcPath: string; destPath: string }) => Promise<void>
   /** Dudu ADE desktop only: model per pane key (`tabId:leafId`) of running Claude Code sessions. */
   duduAdeTerminalAgentModels?: () => Promise<Record<string, TerminalAgentModel>>
+  /** Dudu ADE desktop only: recent terminal-to-terminal sends for board arrows. */
+  duduAdeTerminalHandoffs?: () => Promise<TerminalHandoff[]>
+  /** Dudu ADE desktop only: a send that does not pass through terminal.send (a board message to a chat). */
+  duduAdeRecordHandoff?: (from: string, to: string) => Promise<void>
+  /** Dudu ADE desktop only: files and artifact links from the panes' conversation logs. */
+  duduAdeTranscriptAssets?: (request: TranscriptAssetRequest) => Promise<TranscriptAssets>
+  /** Dudu ADE desktop only: board artifact and Markdown cards; main decides which paths they may touch. */
+  duduAdeArtifactPageUrl?: (path: string) => Promise<string | null>
+  duduAdeReadOutIndex?: () => Promise<{ outRoot: string; text: string }>
+  duduAdePickMarkdown?: () => Promise<string | null>
+  duduAdeRecentMarkdown?: () => Promise<RecentMarkdown[]>
+  duduAdeAdoptMarkdown?: (path: string) => Promise<boolean>
+  duduAdeCreateMarkdown?: (name: string) => Promise<string | null>
+  duduAdeReadMarkdown?: (path: string) => Promise<BoardMarkdownRead>
+  duduAdeWriteMarkdown?: (args: {
+    path: string
+    content: string
+    expectedMtime: number
+  }) => Promise<BoardMarkdownWrite>
 }

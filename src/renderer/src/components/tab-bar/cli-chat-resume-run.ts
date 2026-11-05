@@ -25,9 +25,11 @@ import {
   cliChatResumeExitUnprovenText,
   reportCliChatResumeFailure,
   reportCliChatResumeFailureInChat,
-  reportCliChatResumeTerminalChanged
+  reportCliChatResumeTerminalChanged,
+  startCliChatResumeSlowCreateNotice
 } from './cli-chat-resume-feedback'
 import { adoptingAgentOnHost } from '../right-sidebar/ai-vault-session-resume-in-chat-launch'
+import { carryBoardCardToChat } from '../dudu-ade/board-chat-carry'
 
 const pending = new Map<string, { controller: AbortController; source: CliChatResumeSource }>()
 const listeners = new Set<() => void>()
@@ -129,6 +131,7 @@ export async function runCliChatResume(
   // The chat's create waits for the terminal's proven exit; false abandons it, a refusal fails it.
   let releaseCreate: ((go: StructuredAgentSessionCreateGate) => void) | undefined
   let dispatched = false
+  let slowCreateNotice: ReturnType<typeof setTimeout> | undefined
   const handoff = () => {
     if (dispatched) {
       return true
@@ -269,7 +272,9 @@ export async function runCliChatResume(
       if (!closed) {
         return
       }
+      carryBoardCardToChat(source, chatTabId)
       releaseCreate?.(true)
+      slowCreateNotice = startCliChatResumeSlowCreateNotice()
     }
     // A chat that ended before its tab opened has no terminal to close; its failure is said here.
     const result = await waitForPromiseWithSignal(launch.settlement, controller.signal)
@@ -295,6 +300,7 @@ export async function runCliChatResume(
   } finally {
     finished = true
     clearTimeout(timer)
+    clearTimeout(slowCreateNotice)
     stopSource()
     if (releaseCreate && !closed) {
       // Before the close the terminal stayed, so its replacement goes with nothing created.

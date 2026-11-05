@@ -265,12 +265,28 @@ describe('Store', () => {
 
     const store = await createStore()
 
-    expect(store.getSettings().terminalScrollbackRows).toBe(5_000)
+    expect(store.getSettings().terminalScrollbackRows).toBe(20_000)
 
     store.flush()
     const persisted = readDataFile() as { settings?: Record<string, unknown> }
-    expect(persisted.settings?.terminalScrollbackRows).toBe(5_000)
+    expect(persisted.settings?.terminalScrollbackRows).toBe(20_000)
     expect(persisted.settings).not.toHaveProperty('terminalScrollbackBytes')
+  })
+
+  it('raises a saved old default of 5000 once and then respects a 5000 the user picks', async () => {
+    writeDataFile({ settings: { terminalScrollbackRows: 5_000 } })
+    const raised = await createStore()
+    expect(raised.getSettings().terminalScrollbackRows).toBe(20_000)
+    raised.updateSettings({ terminalScrollbackRows: 5_000 })
+    raised.flush()
+
+    const reloaded = await createStore()
+    expect(reloaded.getSettings().terminalScrollbackRows).toBe(5_000)
+  })
+
+  it('leaves any other saved scrollback alone', async () => {
+    writeDataFile({ settings: { terminalScrollbackRows: 10_000 } })
+    expect((await createStore()).getSettings().terminalScrollbackRows).toBe(10_000)
   })
 
   it('migrates legacy terminal scrollback byte presets by intent', async () => {
@@ -316,7 +332,7 @@ describe('Store', () => {
     })
 
     const invalidStore = await createStore()
-    expect(invalidStore.getSettings().terminalScrollbackRows).toBe(5_000)
+    expect(invalidStore.getSettings().terminalScrollbackRows).toBe(20_000)
     invalidStore.flush()
 
     writeDataFile({

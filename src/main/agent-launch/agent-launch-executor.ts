@@ -153,6 +153,8 @@ export async function executeAgentLaunch(
     } catch (error) {
       if (
         settled.mode !== 'structured' ||
+        // The refused conversation may be running elsewhere; a terminal would be a second writer.
+        intent.resumeFrom ||
         !(error instanceof AgentLaunchStructuredSessionRefusedError) ||
         !isDefinitiveAgentSessionCreateRefusal(error.code)
       ) {
@@ -258,7 +260,8 @@ async function createSurface(
       ...(intent.sessionId ? { sessionId: intent.sessionId } : {}),
       ...(reservedTabId ? { tabId: reservedTabId } : {}),
       ...launchPromptCreateInputs(intent, execution.signal),
-      ...(intent.prompt ? {} : { withoutPrompt: true as const })
+      ...(intent.prompt ? {} : { withoutPrompt: true as const }),
+      ...(intent.resumeFrom ? { resumeFrom: intent.resumeFrom } : {})
     })
     return {
       outcome: {

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
 import { AssetGallery } from './AssetGallery'
+import { useBoardFocusGuard } from './use-board-focus-guard'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore, type DuduAdePanel } from './dudu-ade-store'
 import { InfiniteBoard } from './InfiniteBoard'
@@ -45,6 +46,8 @@ export function DuduAdeOverlay({
   const openPanel = useDuduAdeStore((s) => s.openPanel)
   const closePanel = useDuduAdeStore((s) => s.closePanel)
   useCloseOnNavigation(panel !== null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  useBoardFocusGuard(rootRef, panel !== null)
 
   useEffect(() => {
     if (!panel) {
@@ -52,7 +55,11 @@ export function DuduAdeOverlay({
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       // The large asset preview handles its own Escape first.
-      if (event.key === 'Escape' && event.target === document.body && !useDuduAdeStore.getState().previewAssetId) {
+      if (
+        event.key === 'Escape' &&
+        event.target === document.body &&
+        !useDuduAdeStore.getState().previewAssetId
+      ) {
         closePanel()
       }
     }
@@ -65,6 +72,7 @@ export function DuduAdeOverlay({
   }
   return (
     <div
+      ref={rootRef}
       className="absolute inset-0 z-30 flex flex-col bg-background"
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >

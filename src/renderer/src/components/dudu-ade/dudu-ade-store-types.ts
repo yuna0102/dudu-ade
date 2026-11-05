@@ -28,7 +28,12 @@ export type CollectedAsset = {
   firstSeenAt: number
   lastSeenAt: number
   source: CollectedAssetSource
+  /** The conversation wrote this file, but it is no longer on disk. */
+  missing?: boolean
 }
+
+/** `seenAt` is when the conversation really produced it; absent means now. */
+export type FoundAsset = Omit<CollectedAsset, 'firstSeenAt' | 'lastSeenAt'> & { seenAt?: number }
 
 export type AssetDockState = {
   open: boolean
@@ -58,13 +63,15 @@ export type DuduAdeState = {
   deleteBoard: (id: string) => void
   // Active board
   updateBoard: (update: (board: BoardLayout) => Partial<BoardLayout>) => void
+  /** Every board: a card keeps its place under a new key. */
+  carryCard: (from: string, to: string) => void
   setViewport: (viewport: BoardViewport) => void
   setCard: (key: string, geometry: BoardCardGeometry) => void
   setCards: (cards: Record<string, BoardCardGeometry>) => void
   removeCard: (key: string) => void
   showTerminal: (key: string, geometry: BoardCardGeometry) => void
   addAssetCard: (assetId: string, at?: { x: number; y: number }) => void
-  addNote: (kind: BoardNoteKind, at: { x: number; y: number }, note?: Partial<BoardNote>) => void
+  addNote: (kind: BoardNoteKind, at: { x: number; y: number }, note?: Partial<BoardNote>) => string
   updateNote: (key: string, patch: Partial<BoardNote>) => void
   createCategory: (name: string, anchor: { x: number; y: number }) => string
   updateCategory: (id: string, patch: Partial<BoardCategory>) => void
@@ -74,7 +81,8 @@ export type DuduAdeState = {
   assignCategory: (keys: readonly string[], categoryId: string | null) => void
   focusCard: (key: string) => void
   // Assets
-  recordAssets: (found: Omit<CollectedAsset, 'firstSeenAt' | 'lastSeenAt'>[], now: number) => void
+  recordAssets: (found: FoundAsset[], now: number) => void
+  setMissingAssets: (missing: ReadonlySet<string>, checked: ReadonlySet<string>) => void
   forgetAsset: (assetId: string) => void
   clearAssets: () => void
   setDock: (patch: Partial<AssetDockState>) => void
@@ -82,4 +90,3 @@ export type DuduAdeState = {
   setPreviewAsset: (assetId: string | null) => void
   setTerminalModels: (models: Record<string, TerminalAgentModel>) => void
 }
-

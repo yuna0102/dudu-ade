@@ -6,6 +6,7 @@ import {
 } from '@/components/tab-bar/terminal-tab-activity-status'
 import { listLocalBoardTerminals, type BoardTerminal } from './board-terminal-listing'
 import { useDuduAdeStore } from './dudu-ade-store'
+import type { TerminalHandoff } from '../../../../shared/dudu-ade-terminal-models'
 
 const BOARD_REFRESH_MS = 5_000
 
@@ -57,11 +58,15 @@ export type BoardTerminalMeta = {
 }
 
 /** Tab status and name per terminal, read as one string so unrelated store updates do not repaint the board. */
-export function useBoardTerminalMeta(terminals: readonly BoardTerminal[]): Map<string, BoardTerminalMeta> {
+export function useBoardTerminalMeta(
+  terminals: readonly BoardTerminal[]
+): Map<string, BoardTerminalMeta> {
   const encoded = useAppStore((s) =>
     terminals
       .map((terminal) => {
-        const tab = s.tabsByWorktree[terminal.worktreeId]?.find((entry) => entry.id === terminal.tabId)
+        const tab = s.tabsByWorktree[terminal.worktreeId]?.find(
+          (entry) => entry.id === terminal.tabId
+        )
         if (!tab) {
           return `${terminal.key}\u00010\u0001\u0001`
         }
@@ -116,4 +121,52 @@ export function useTerminalModelPoller(): void {
     const interval = setInterval(poll, MODEL_POLL_MS)
     return () => clearInterval(interval)
   }, [])
+}
+
+const HANDOFF_POLL_MS = 1_000
+const HANDOFF_SHOW_MS = 4_000
+
+/** Terminal-to-terminal sends of the last few seconds, as card keys; the host keeps them in memory only. */
+export function useBoardHandoffFlows(terminals: BoardTerminal[]): { from: string; to: string }[] {
+  const [handoffs, setHandoffs] = useState<TerminalHandoff[]>([])
+  useEffect(() => {
+    const read = window.api.shell.duduAdeTerminalHandoffs
+    if (!read) {
+      return
+    }
+    let last = ''
+    const poll = (): void => {
+      void read()
+        .then((all) => {
+          const now = Date.now()
+          const shown = all.filter((handoff) => now - handoff.at < HANDOFF_SHOW_MS)
+          const encoded = JSON.stringify(shown)
+          if (encoded !== last) {
+            last = encoded
+            setHandoffs(shown)
+          }
+        })
+        .catch(() => undefined)
+    }
+    poll()
+    const interval = setInterval(poll, HANDOFF_POLL_MS)
+    return () => clearInterval(interval)
+  }, [])
+  return useMemo(() => handoffFlows(handoffs, terminals), [handoffs, terminals])
+}
+
+export function handoffFlows(
+  handoffs: TerminalHandoff[],
+  terminals: BoardTerminal[]
+): { from: string; to: string }[] {
+  const keyOf = new Map(terminals.map((terminal) => [terminal.handle, terminal.key]))
+  const flows = new Map<string, { from: string; to: string }>()
+  for (const handoff of handoffs) {
+    const from = keyOf.get(handoff.from)
+    const to = keyOf.get(handoff.to)
+    if (from && to && from !== to) {
+      flows.set(`${from}>${to}`, { from, to })
+    }
+  }
+  return [...flows.values()]
 }

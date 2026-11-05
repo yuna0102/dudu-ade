@@ -13,7 +13,7 @@ import { WorktreeCreate } from './worktree-create-params'
 import { FolderWorkspaceCreate } from './folder-workspace-params'
 import { LaunchSourceParam } from './launch-source-param'
 import { TerminalTabIdParam } from './agent-session-params'
-import { SessionId } from './structured-agent-session-params'
+import { ResumeSource, SessionId } from './structured-agent-session-params'
 import { isStructuredAgentSessionIdFor } from '../agent-session/structured-agent-session-create'
 import { AgentLaunchAccountEnv } from '../agent-launch-account-env'
 
@@ -108,7 +108,10 @@ export const AgentLaunchFields = z.object({
   nativeChatDefault: z.boolean().optional(),
   /** Explicit terminal runs CLI; proven-unsupported chat refuses before creation. Inside replay identity; unknown
    * values refuse. Clients must gate on agent.launch.surface.v1 because older hosts strip this field. */
-  surface: z.enum(AGENT_LAUNCH_SURFACES).optional()
+  surface: z.enum(AGENT_LAUNCH_SURFACES).optional(),
+  /** Chat adopting an existing CLI conversation. Never falls back to a terminal, which would open a second writer.
+   * Clients must gate on agent.launch.resume.v1 because older hosts strip this and start a blank chat. */
+  resumeFrom: ResumeSource.omit({ cliSource: true }).optional()
 })
 
 /** Caller IDs must retain the agent lane encoded by host-minted IDs. */
@@ -125,11 +128,29 @@ function refuseSessionIdForAnotherAgent(
   }
 }
 
-export const AgentLaunch = AgentLaunchFields.superRefine(refuseSessionIdForAnotherAgent)
+function refuseResumeOutsideChat(
+  launch: { resumeFrom?: unknown; surface?: string; prompt?: unknown; target: { kind: string } },
+  ctx: z.RefinementCtx
+): void {
+  if (
+    launch.resumeFrom &&
+    (launch.surface !== 'chat' || launch.prompt || launch.target.kind !== 'existing')
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['resumeFrom'],
+      message: 'Resuming a conversation needs surface chat, an existing workspace and no prompt'
+    })
+  }
+}
+
+export const AgentLaunch = AgentLaunchFields.superRefine(
+  refuseSessionIdForAnotherAgent
+).superRefine(refuseResumeOutsideChat)
 
 export type AgentLaunchParams = z.infer<typeof AgentLaunch>
 
 // A distinct method prevents an older receiver from silently dropping the replay requirement.
-export const AgentLaunchReplay = AgentLaunchFields.required({ operationId: true }).superRefine(
-  refuseSessionIdForAnotherAgent
-)
+export const AgentLaunchReplay = AgentLaunchFields.required({ operationId: true })
+  .superRefine(refuseSessionIdForAnotherAgent)
+  .superRefine(refuseResumeOutsideChat)

@@ -14,7 +14,7 @@ describe('terminal viewport', () => {
     ).toEqual({ cols, rows: 40 })
   })
 
-  it.each([121, 137, 500])('preserves %i rows in the clamp and RPC', (rows) => {
+  it.each([121, 137, 500, 1000])('preserves %i rows in the clamp and RPC', (rows) => {
     expect(clampTerminalViewport(292, rows)).toEqual({ cols: 292, rows })
     expect(
       TerminalUpdateViewport.parse({
@@ -26,7 +26,7 @@ describe('terminal viewport', () => {
   })
 
   it('bounds oversized grids and preserves minimum dimensions and rounding', () => {
-    expect(clampTerminalViewport(2000, 5000)).toEqual({ cols: 1024, rows: 500 })
+    expect(clampTerminalViewport(2000, 5000)).toEqual({ cols: 1024, rows: 1000 })
     expect(clampTerminalViewport(10, 4)).toEqual({ cols: 20, rows: 8 })
     expect(clampTerminalViewport(500.4, 40.6)).toEqual({ cols: 500, rows: 41 })
     expect(
@@ -40,7 +40,7 @@ describe('terminal viewport', () => {
       TerminalUpdateViewport.safeParse({
         terminal: 'pty-1',
         client: { id: 'desktop-1' },
-        viewport: { cols: 292, rows: 501 }
+        viewport: { cols: 292, rows: 1001 }
       }).success
     ).toBe(false)
   })

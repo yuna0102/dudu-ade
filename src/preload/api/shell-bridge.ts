@@ -8,7 +8,15 @@ import type {
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { ShellPathExistence } from '../../shared/path-existence-batch'
 import type { PreloadApi } from '../api-types'
-import type { TerminalAgentModel } from '../../shared/dudu-ade-terminal-models'
+import type {
+  BoardMarkdownRead,
+  BoardMarkdownWrite,
+  RecentMarkdown,
+  TerminalAgentModel,
+  TerminalHandoff,
+  TranscriptAssetRequest,
+  TranscriptAssets
+} from '../../shared/dudu-ade-terminal-models'
 
 export const shellApi = {
   openPath: (path: string, ownerHostId: ExecutionHostId): Promise<void> =>
@@ -56,5 +64,40 @@ export const shellApi = {
     ipcRenderer.invoke('shell:copyFile', args),
 
   duduAdeTerminalAgentModels: (): Promise<Record<string, TerminalAgentModel>> =>
-    ipcRenderer.invoke('duduAde:terminalAgentModels')
+    ipcRenderer.invoke('duduAde:terminalAgentModels'),
+
+  duduAdeTerminalHandoffs: (): Promise<TerminalHandoff[]> =>
+    ipcRenderer.invoke('duduAde:terminalHandoffs'),
+
+  duduAdeRecordHandoff: (from: string, to: string): Promise<void> =>
+    ipcRenderer.invoke('duduAde:recordHandoff', from, to),
+
+  duduAdeTranscriptAssets: (request: TranscriptAssetRequest): Promise<TranscriptAssets> =>
+    ipcRenderer.invoke('duduAde:transcriptAssets', request),
+
+  duduAdeArtifactPageUrl: (path: string): Promise<string | null> =>
+    ipcRenderer.invoke('duduAde:artifactPageUrl', path),
+
+  duduAdeReadOutIndex: (): Promise<{ outRoot: string; text: string }> =>
+    ipcRenderer.invoke('duduAde:readOutIndex'),
+
+  duduAdePickMarkdown: (): Promise<string | null> => ipcRenderer.invoke('duduAde:pickMarkdown'),
+
+  duduAdeRecentMarkdown: (): Promise<RecentMarkdown[]> =>
+    ipcRenderer.invoke('duduAde:recentMarkdown'),
+
+  duduAdeAdoptMarkdown: (path: string): Promise<boolean> =>
+    ipcRenderer.invoke('duduAde:adoptMarkdown', path),
+
+  duduAdeCreateMarkdown: (name: string): Promise<string | null> =>
+    ipcRenderer.invoke('duduAde:createMarkdown', name),
+
+  duduAdeReadMarkdown: (path: string): Promise<BoardMarkdownRead> =>
+    ipcRenderer.invoke('duduAde:readMarkdown', path),
+
+  duduAdeWriteMarkdown: (args: {
+    path: string
+    content: string
+    expectedMtime: number
+  }): Promise<BoardMarkdownWrite> => ipcRenderer.invoke('duduAde:writeMarkdown', args)
 } satisfies PreloadApi['shell']

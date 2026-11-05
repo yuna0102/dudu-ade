@@ -10,6 +10,8 @@ import {
 import { RetainedPaneHost } from '../tab-group/RetainedPaneHost'
 import NativeChatView from './NativeChatView'
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+import { useBoardChatOwner } from '../dudu-ade/board-chat-owner'
+import { useDuduAdeStore } from '../dudu-ade/dudu-ade-store'
 
 type StructuredAgentSessionTab = Tab & {
   contentType: 'agent-session'
@@ -38,6 +40,7 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
   const owner = useAppStore((state) => structuredAgentSessionOwnerForTab(state, tab))
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   const themeBackgroundActive = useThemeBackgroundStore((state) => state.active)
+  const heldByBoard = useBoardChatOwner((state) => state.tabId === tab.id)
   if (!target) {
     return null
   }
@@ -50,16 +53,18 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={onFocusOwningGroup}
     >
-      <NativeChatView
-        mode="structured"
-        tabId={tab.id}
-        groupId={groupId}
-        sessionId={tab.entityId}
-        agent={tab.agentSessionAgent}
-        isVisible={isActive}
-        isFocusedGroup={isFocusedGroup}
-        target={target}
-      />
+      {heldByBoard ? null : (
+        <NativeChatView
+          mode="structured"
+          tabId={tab.id}
+          groupId={groupId}
+          sessionId={tab.entityId}
+          agent={tab.agentSessionAgent}
+          isVisible={isActive}
+          isFocusedGroup={isFocusedGroup}
+          target={target}
+        />
+      )}
     </RetainedPaneHost>
   )
 })
@@ -80,6 +85,8 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       }))
     )
     const focusGroup = useAppStore((state) => state.focusGroup)
+    // The board covers this layer, so its chats must not take the caret, find or other shortcuts.
+    const showing = useDuduAdeStore((state) => isWorktreeActive && state.panel === null)
     const focusOwningGroup = useCallback(
       (groupId: string) => focusGroup(worktreeId, groupId),
       [focusGroup, worktreeId]
@@ -100,9 +107,9 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             key={tab.id}
             tab={tab}
             groupId={tab.groupId}
-            isActive={Boolean(isWorktreeActive && groupActiveTabById.get(tab.groupId) === tab.id)}
+            isActive={Boolean(showing && groupActiveTabById.get(tab.groupId) === tab.id)}
             isFocusedGroup={Boolean(
-              isWorktreeActive &&
+              showing &&
               groupActiveTabById.get(tab.groupId) === tab.id &&
               tab.groupId === activeGroupId
             )}

@@ -54,6 +54,7 @@ export function BoardMissionMap({
 
   return (
     <div
+      data-board-ui
       className="absolute right-3 bottom-3 z-10 flex w-[244px] flex-col overflow-hidden rounded-lg border border-border bg-card/95 shadow-xs"
       onPointerDown={(event) => event.stopPropagation()}
       data-board-card-body
@@ -69,7 +70,11 @@ export function BoardMissionMap({
           {BUCKET_ORDER.map((bucket) => (
             <span
               key={bucket}
-              className={cn(bucket === 'attention' && totals.attention > 0 && 'font-medium text-amber-700 dark:text-amber-300')}
+              className={cn(
+                bucket === 'attention' &&
+                  totals.attention > 0 &&
+                  'font-medium text-amber-700 dark:text-amber-300'
+              )}
             >
               {`${BUCKET_LABELS[bucket]} ${totals[bucket]}`}
             </span>
@@ -95,7 +100,15 @@ export function BoardMissionMap({
           >
             {rects.map(({ rect, color }, index) => {
               const mapped = toMap(rect)
-              return <rect key={index} {...{ x: mapped.x, y: mapped.y, width: mapped.w, height: mapped.h }} fill={color} fillOpacity={0.35} rx={1} />
+              return (
+                <rect
+                  key={index}
+                  {...{ x: mapped.x, y: mapped.y, width: mapped.w, height: mapped.h }}
+                  fill={color}
+                  fillOpacity={0.35}
+                  rx={1}
+                />
+              )
             })}
             <rect
               x={viewportOnMap.x}
@@ -108,7 +121,7 @@ export function BoardMissionMap({
               className="text-foreground"
             />
           </svg>
-          <div className="max-h-72 overflow-y-auto px-1.5 pb-1.5">
+          <div className="max-h-72 overflow-y-auto scrollbar-sleek px-1.5 pb-1.5">
             {groups.map((group) => (
               <div key={group.id} className="mb-1">
                 <div className="flex items-center gap-1.5 px-1 py-0.5 text-2xs font-medium">

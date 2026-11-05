@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import type { CollectedAssetKind } from './asset-path-extraction'
 import type { CollectedAsset } from './dudu-ade-store'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
+import { useArtifactPageUrl } from './BoardArtifactBody'
 
 const MARKDOWN_PREVIEW_CHARS = 6000
 const MARKDOWN_FULL_CHARS = 400_000
@@ -19,7 +20,7 @@ type LoadedPreview =
   | { state: 'media'; src: string; content: string; size?: number }
   | { state: 'text'; text: string }
 
-const KIND_ICONS: Record<CollectedAssetKind, typeof FileText> = {
+export const KIND_ICONS: Record<CollectedAssetKind, typeof FileText> = {
   image: ImageIcon,
   pdf: FileType2,
   html: Globe,
@@ -53,7 +54,11 @@ export function assetDisplayName(asset: Pick<CollectedAsset, 'kind' | 'location'
 }
 
 /** Which kinds read file bytes; PDFs and links stay icon cards. */
-function previewMode(kind: CollectedAssetKind, detailed: boolean, full: boolean): 'media' | 'text' | null {
+function previewMode(
+  kind: CollectedAssetKind,
+  detailed: boolean,
+  full: boolean
+): 'media' | 'text' | null {
   if (kind === 'image' || (kind === 'video' && detailed) || (kind === 'pdf' && full)) {
     return 'media'
   }
@@ -63,8 +68,12 @@ function previewMode(kind: CollectedAssetKind, detailed: boolean, full: boolean)
   return null
 }
 
-function useAssetPreview(asset: CollectedAsset, detailed: boolean, full: boolean): LoadedPreview | null {
-  const mode = previewMode(asset.kind, detailed, full)
+export function useAssetPreview(
+  asset: CollectedAsset,
+  detailed: boolean,
+  full: boolean
+): LoadedPreview | null {
+  const mode = asset.missing ? null : previewMode(asset.kind, detailed, full)
   const [preview, setPreview] = useState<LoadedPreview | null>(mode ? { state: 'loading' } : null)
   useEffect(() => {
     if (!mode) {
@@ -98,9 +107,15 @@ function useAssetPreview(asset: CollectedAsset, detailed: boolean, full: boolean
           return
         }
         const limit =
-          asset.kind === 'html' ? HTML_PREVIEW_CHARS : full ? MARKDOWN_FULL_CHARS : MARKDOWN_PREVIEW_CHARS
+          asset.kind === 'html'
+            ? HTML_PREVIEW_CHARS
+            : full
+              ? MARKDOWN_FULL_CHARS
+              : MARKDOWN_PREVIEW_CHARS
         setPreview(
-          result.isBinary ? { state: 'failed' } : { state: 'text', text: result.content.slice(0, limit) }
+          result.isBinary
+            ? { state: 'failed' }
+            : { state: 'text', text: result.content.slice(0, limit) }
         )
       })
       .catch(() => {
@@ -131,6 +146,25 @@ function KindIconFallback({
   )
 }
 
+/** Static look only: no scripts, no same-origin access. Served from its folder when main allows, so split styles and images load. */
+function StaticHtmlFrame({
+  asset,
+  html
+}: {
+  asset: CollectedAsset
+  html: string
+}): React.JSX.Element {
+  const pageUrl = useArtifactPageUrl(asset.location)
+  return (
+    <iframe
+      title={assetDisplayName(asset)}
+      sandbox=""
+      {...(pageUrl ? { src: pageUrl } : { srcDoc: html })}
+      className="h-full w-full border-0 bg-white"
+    />
+  )
+}
+
 /** Thumbnail in the gallery; `detailed` (board cards) also renders HTML and video; `full` (large preview) adds PDF pages. */
 export function AssetPreview({
   asset,
@@ -145,7 +179,9 @@ export function AssetPreview({
 }): React.JSX.Element {
   const preview = useAssetPreview(asset, detailed || full, full)
   let body: React.JSX.Element
-  if (!preview) {
+  if (asset.missing) {
+    body = <KindIconFallback kind={asset.kind} label={DUDU_ADE_COPY.assetMissing} />
+  } else if (!preview) {
     body = <KindIconFallback kind={asset.kind} />
   } else if (preview.state === 'loading') {
     body = <div className="h-full w-full animate-pulse bg-muted/40" />
@@ -173,18 +209,13 @@ export function AssetPreview({
         />
       )
   } else if (asset.kind === 'html') {
-    // Static look only: no scripts, no same-origin access.
-    body = (
-      <iframe
-        title={assetDisplayName(asset)}
-        sandbox=""
-        srcDoc={preview.text}
-        className="h-full w-full border-0 bg-white"
-      />
-    )
+    body = <StaticHtmlFrame asset={asset} html={preview.text} />
   } else {
     body = (
-      <div className="h-full w-full overflow-auto p-3 text-xs" data-board-card-scroll>
+      <div
+        className="h-full w-full overflow-auto scrollbar-sleek p-3 text-xs"
+        data-board-card-scroll
+      >
         <CommentMarkdown content={preview.text} variant="document" />
       </div>
     )

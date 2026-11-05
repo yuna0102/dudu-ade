@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: board state and its persistence must update together in one store. */
 import { create } from 'zustand'
 import type { CollectedAssetKind } from './asset-path-extraction'
 import {
@@ -13,6 +14,7 @@ import {
   type BoardLayout,
   type BoardWorkspaces
 } from './board-layout-state'
+import { rekeyBoardCard } from './board-links'
 import { BOARDS_STORAGE_KEY, loadBoardWorkspaces } from './board-workspaces-storage'
 import { readPersistedJson, writePersistedJsonSoon } from './dudu-ade-persistence'
 import type { AssetDockState, CollectedAsset, DuduAdeState } from './dudu-ade-store-types'
@@ -27,7 +29,8 @@ export type {
 
 const ASSETS_STORAGE_KEY = 'dudu-ade:assets:v1'
 const DOCK_STORAGE_KEY = 'dudu-ade:dock:v1'
-const MAX_ASSETS = 500
+// Conversation history brings a window's whole past; roughly 2MB of localStorage at this count.
+const MAX_ASSETS = 5000
 
 function isDockState(value: unknown): boolean {
   const dock = value as Partial<AssetDockState> | null
@@ -63,13 +66,22 @@ function withActiveBoard(
 }
 
 /** Drops a card key from every board (forgotten assets). */
-function withoutCardEverywhere(state: DuduAdeState, keys: Set<string>): Pick<DuduAdeState, 'workspaces' | 'board'> {
+function withoutCardEverywhere(
+  state: DuduAdeState,
+  keys: Set<string>
+): Pick<DuduAdeState, 'workspaces' | 'board'> {
   const strip = (board: BoardLayout): BoardLayout => ({
     ...board,
     cards: Object.fromEntries(Object.entries(board.cards).filter(([key]) => !keys.has(key))),
-    categoryOf: Object.fromEntries(Object.entries(board.categoryOf).filter(([key]) => !keys.has(key)))
+    categoryOf: Object.fromEntries(
+      Object.entries(board.categoryOf).filter(([key]) => !keys.has(key))
+    ),
+    links: board.links.filter((link) => !keys.has(link.from) && !keys.has(link.to))
   })
-  const workspaces = persistWorkspaces({ ...state.workspaces, boards: state.workspaces.boards.map(strip) })
+  const workspaces = persistWorkspaces({
+    ...state.workspaces,
+    boards: state.workspaces.boards.map(strip)
+  })
   return { workspaces, board: activeBoard(workspaces) }
 }
 
@@ -108,7 +120,9 @@ export const useDuduAdeStore = create<DuduAdeState>()((set) => ({
     set((state) => {
       const workspaces = persistWorkspaces({
         ...state.workspaces,
-        boards: state.workspaces.boards.map((board) => (board.id === id ? { ...board, name } : board))
+        boards: state.workspaces.boards.map((board) =>
+          board.id === id ? { ...board, name } : board
+        )
       })
       return { workspaces, board: activeBoard(workspaces) }
     }),
@@ -123,9 +137,19 @@ export const useDuduAdeStore = create<DuduAdeState>()((set) => ({
       return { workspaces, board: activeBoard(workspaces) }
     }),
   updateBoard: (update) => set((state) => withActiveBoard(state, update)),
+  carryCard: (from, to) =>
+    set((state) => {
+      const workspaces = persistWorkspaces({
+        ...state.workspaces,
+        boards: state.workspaces.boards.map((board) => rekeyBoardCard(board, from, to))
+      })
+      return { workspaces, board: activeBoard(workspaces) }
+    }),
   setViewport: (viewport) => set((state) => withActiveBoard(state, () => ({ viewport }))),
   setCard: (key, geometry) =>
-    set((state) => withActiveBoard(state, (board) => ({ cards: { ...board.cards, [key]: geometry } }))),
+    set((state) =>
+      withActiveBoard(state, (board) => ({ cards: { ...board.cards, [key]: geometry } }))
+    ),
   setCards: (cards) =>
     set((state) => withActiveBoard(state, (board) => ({ cards: { ...board.cards, ...cards } }))),
   removeCard: (key) =>
@@ -137,7 +161,8 @@ export const useDuduAdeStore = create<DuduAdeState>()((set) => ({
         const { [key]: _removed, ...cards } = board.cards
         const { [key]: _note, ...notes } = board.notes
         const { [key]: _category, ...categoryOf } = board.categoryOf
-        return { cards, notes, categoryOf }
+        const links = board.links.filter((link) => link.from !== key && link.to !== key)
+        return { cards, notes, categoryOf, links }
       })
     ),
   showTerminal: (key, geometry) =>
@@ -160,22 +185,30 @@ export const useDuduAdeStore = create<DuduAdeState>()((set) => ({
         return { cards: { ...board.cards, [key]: geometry } }
       })
     ),
-  addNote: (kind, at, note) =>
+  addNote: (kind, at, note) => {
+    const key = `${NOTE_KEY_PREFIX}${newBoardId()}`
     set((state) =>
       withActiveBoard(state, (board) => {
-        const key = `${NOTE_KEY_PREFIX}${newBoardId()}`
         const size =
-          kind === 'kanban' || kind === 'web' ? { w: 640, h: 400 } : kind === 'text' ? { w: 360, h: 160 } : NOTE_CARD_SIZE
+          kind === 'kanban' || kind === 'web' || kind === 'artifact' || kind === 'markdown'
+            ? { w: 640, h: 400 }
+            : kind === 'text'
+              ? { w: 360, h: 160 }
+              : NOTE_CARD_SIZE
         return {
           cards: { ...board.cards, [key]: { ...size, ...at } },
           notes: { ...board.notes, [key]: { kind, items: [], ...note } }
         }
       })
-    ),
+    )
+    return key
+  },
   updateNote: (key, patch) =>
     set((state) =>
       withActiveBoard(state, (board) =>
-        board.notes[key] ? { notes: { ...board.notes, [key]: { ...board.notes[key], ...patch } } } : {}
+        board.notes[key]
+          ? { notes: { ...board.notes, [key]: { ...board.notes[key], ...patch } } }
+          : {}
       )
     ),
   createCategory: (name, anchor) => {
@@ -184,7 +217,12 @@ export const useDuduAdeStore = create<DuduAdeState>()((set) => ({
       withActiveBoard(state, (board) => ({
         categories: [
           ...board.categories,
-          { id, name, anchor, color: CATEGORY_COLORS[board.categories.length % CATEGORY_COLORS.length] }
+          {
+            id,
+            name,
+            anchor,
+            color: CATEGORY_COLORS[board.categories.length % CATEGORY_COLORS.length]
+          }
         ]
       }))
     )
@@ -206,7 +244,15 @@ export const useDuduAdeStore = create<DuduAdeState>()((set) => ({
           cards[key] = { ...cards[key], x: cards[key].x + dx, y: cards[key].y + dy }
         }
         const categories = board.categories.map((category) =>
-          category.id === id ? { ...category, anchor: { x: category.anchor.x + dx, y: category.anchor.y + dy } } : category
+          category.id === id
+            ? {
+                ...category,
+                anchor: { x: category.anchor.x + dx, y: category.anchor.y + dy },
+                ...(category.rect
+                  ? { rect: { ...category.rect, x: category.rect.x + dx, y: category.rect.y + dy } }
+                  : {})
+              }
+            : category
         )
         return { cards, categories }
       })
@@ -238,18 +284,34 @@ export const useDuduAdeStore = create<DuduAdeState>()((set) => ({
         return {}
       }
       const byId = new Map(state.assets.map((asset) => [asset.id, asset]))
-      for (const asset of found) {
+      for (const { seenAt = now, ...asset } of found) {
         const existing = byId.get(asset.id)
-        // Keep the first terminal that produced it as the source; later mentions only refresh recency.
+        // The earliest producer stays the source, so the window that wrote a file beats one that later mentioned it.
         byId.set(
           asset.id,
-          existing ? { ...existing, lastSeenAt: now } : { ...asset, firstSeenAt: now, lastSeenAt: now }
+          !existing
+            ? { ...asset, firstSeenAt: seenAt, lastSeenAt: seenAt }
+            : seenAt < existing.firstSeenAt
+              ? { ...existing, source: asset.source, firstSeenAt: seenAt }
+              : { ...existing, lastSeenAt: Math.max(existing.lastSeenAt, seenAt) }
         )
       }
       const assets = [...byId.values()]
         .sort((a, b) => b.firstSeenAt - a.firstSeenAt)
         .slice(0, MAX_ASSETS)
       return { assets: persistAssets(assets) }
+    }),
+  setMissingAssets: (missing, checked) =>
+    set((state) => {
+      let changed = false
+      const assets = state.assets.map((asset) => {
+        if (!checked.has(asset.id) || !!asset.missing === missing.has(asset.id)) {
+          return asset
+        }
+        changed = true
+        return { ...asset, missing: missing.has(asset.id) }
+      })
+      return changed ? { assets: persistAssets(assets) } : {}
     }),
   forgetAsset: (assetId) =>
     set((state) => ({

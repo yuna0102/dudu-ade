@@ -65,7 +65,8 @@ export const terminalSendHandler: CommandHandler = async ({ flags, client, cwd, 
           ...(waitSubmitMs ? { waitSubmitMs } : {})
         }
       : {}),
-    client: { id: 'orca-cli', type: 'desktop' }
+    client: { id: 'orca-cli', type: 'desktop' },
+    ...(process.env.ORCA_TERMINAL_HANDLE ? { fromTerminal: process.env.ORCA_TERMINAL_HANDLE } : {})
   }
   const options = promptDeliverySupported
     ? {

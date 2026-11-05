@@ -24,6 +24,7 @@ vi.mock('@xterm/xterm', () => ({
     cols = 80
     rows = 24
     buffer = { active: { cursorY: 14 } }
+    modes = { synchronizedOutputMode: false }
     container: HTMLElement | null = null
     screen = document.createElement('div')
     writeCallbacks: (() => void)[] = []

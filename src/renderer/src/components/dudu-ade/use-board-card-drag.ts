@@ -5,7 +5,10 @@ const MIN_CARD_SIZE = { w: 200, h: 120 }
 
 export type BoardCardChange = 'move' | 'resize' | 'collapse'
 
-/** Move (header) and resize (corner) in board units; commits once on release so storage writes stay rare. */
+/** Which edges a resize drag moves: the corner both, the bottom edge height only, the right edge width only. */
+export type BoardResizeAxis = 'both' | 'x' | 'y'
+
+/** Move (header) and resize (corner or edge) in board units; commits once on release so storage writes stay rare. */
 export function useBoardCardDrag(args: {
   geometry: BoardCardGeometry
   zoom: number
@@ -14,12 +17,16 @@ export function useBoardCardDrag(args: {
   live: BoardCardGeometry
   dragging: boolean
   startMove: (event: React.PointerEvent) => void
-  startResize: (event: React.PointerEvent) => void
+  startResize: (event: React.PointerEvent, axis?: BoardResizeAxis) => void
 } {
   const [draft, setDraft] = useState<BoardCardGeometry | null>(null)
   const draftRef = useRef<BoardCardGeometry | null>(null)
 
-  const start = (event: React.PointerEvent, mode: 'move' | 'resize'): void => {
+  const start = (
+    event: React.PointerEvent,
+    mode: 'move' | 'resize',
+    axis: BoardResizeAxis = 'both'
+  ): void => {
     if (event.button !== 0) {
       return
     }
@@ -38,8 +45,8 @@ export function useBoardCardDrag(args: {
           ? { ...base, x: base.x + dx, y: base.y + dy }
           : {
               ...base,
-              w: Math.max(MIN_CARD_SIZE.w, base.w + dx),
-              h: Math.max(MIN_CARD_SIZE.h, base.h + dy)
+              w: axis === 'y' ? base.w : Math.max(MIN_CARD_SIZE.w, base.w + dx),
+              h: axis === 'x' ? base.h : Math.max(MIN_CARD_SIZE.h, base.h + dy)
             }
       draftRef.current = next
       setDraft(next)
@@ -64,6 +71,6 @@ export function useBoardCardDrag(args: {
     live: draft ?? args.geometry,
     dragging: draft !== null,
     startMove: (event) => start(event, 'move'),
-    startResize: (event) => start(event, 'resize')
+    startResize: (event, axis) => start(event, 'resize', axis)
   }
 }

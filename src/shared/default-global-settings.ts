@@ -124,6 +124,7 @@ export function buildDefaultSettings(args: {
     terminalAllowOsc52ClipboardDefaultedOnForAllUsers: true,
     claudeAgentTeamsMode: 'off',
     terminalScrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
+    terminalScrollbackDefaultRaised: true,
     httpProxyUrl: '',
     httpProxyBypassRules: '',
     nodeDistMirrorUrl: '',

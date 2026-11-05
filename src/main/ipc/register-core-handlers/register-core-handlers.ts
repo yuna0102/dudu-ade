@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: this file is the single list of core IPC handler registrations. */
 import { app } from 'electron'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { registerAppHandlers } from '../app'
@@ -248,7 +249,7 @@ export function registerCoreHandlers(
   })
   registerBrowserHandlers()
   registerShellHandlers(store)
-  registerDuduAdeHandlers()
+  registerDuduAdeHandlers(() => store.getRepos().map((repo) => repo.path))
   registerPetHandlers()
   registerSessionHandlers(store, runtime)
   registerUIHandlers(store, { isDashboardPopoutRenderer })

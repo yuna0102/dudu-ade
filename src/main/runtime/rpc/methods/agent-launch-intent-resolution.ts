@@ -53,7 +53,8 @@ async function agentLaunchIntent(
     ...(params.nativeChatDefault !== undefined
       ? { nativeChatDefault: params.nativeChatDefault }
       : {}),
-    ...(params.surface ? { surface: params.surface } : {})
+    ...(params.surface ? { surface: params.surface } : {}),
+    ...(params.resumeFrom ? { resumeFrom: params.resumeFrom } : {})
   }
 }
 
@@ -103,5 +104,9 @@ export async function resolveUnlaunchedIntent(
         )
       : preflight
   assertTerminalLaunchAdmissible(intent, decidedMode.mode)
+  if (intent.resumeFrom && decidedMode.mode !== 'structured') {
+    // A terminal in its place would not resume, and could write the conversation beside its owner.
+    throw new Error('agent_launch_resume_requires_chat')
+  }
   return { intent, decidedMode }
 }

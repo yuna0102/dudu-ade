@@ -405,6 +405,54 @@ describe('registerTerminalPreviewHandlers', () => {
     expect(sender.send).toHaveBeenCalledTimes(2)
   })
 
+  it('resyncs instead of writing when a real pane resized the PTY without a resize event', async () => {
+    const runtime = makeRuntime()
+    registerTerminalPreviewHandlers(runtime as never)
+    const sender = makeSender()
+    await handlers.get('terminalPreview:connect')!(eventFor(sender), { ptyId: 'p1' })
+    const listener = runtime.subscribeToTerminalData.mock.calls[0][1]
+    sender.send.mockClear()
+
+    runtime.getTerminalSize.mockReturnValue({ cols: 132, rows: 40 })
+    listener('redraw at the new width', {} as never)
+
+    const sent = sender.send.mock.calls.map((call: unknown[]) => call[1]) as { type: string }[]
+    expect(sent.some((payload) => payload.type === 'resync')).toBe(true)
+    expect(sent.some((payload) => payload.type === 'data')).toBe(false)
+  })
+
+  it('lets a board card ask for long history, within the desktop maximum', async () => {
+    const runtime = makeRuntime()
+    registerTerminalPreviewHandlers(runtime as never)
+    const sender = makeSender()
+    await handlers.get('terminalPreview:connect')!(eventFor(sender), {
+      ptyId: 'long',
+      opts: { scrollbackRows: 5000 }
+    })
+    expect(runtime.serializeTerminalBuffer).toHaveBeenCalledWith('long', { scrollbackRows: 5000 })
+    await handlers.get('terminalPreview:connect')!(eventFor(sender), {
+      ptyId: 'huge',
+      opts: { scrollbackRows: 9_999_999 }
+    })
+    expect(runtime.serializeTerminalBuffer).toHaveBeenCalledWith('huge', { scrollbackRows: 50_000 })
+  })
+
+  it('resyncs only once for a size the snapshot does not reach', async () => {
+    const runtime = makeRuntime()
+    registerTerminalPreviewHandlers(runtime as never)
+    const sender = makeSender()
+    runtime.getTerminalSize.mockReturnValue({ cols: 91, rows: 33 })
+    await handlers.get('terminalPreview:connect')!(eventFor(sender), { ptyId: 'stuck' })
+    const first = runtime.subscribeToTerminalData.mock.calls[0][1]
+    first('a', {} as never)
+    await handlers.get('terminalPreview:connect')!(eventFor(sender), { ptyId: 'stuck' })
+    const second = runtime.subscribeToTerminalData.mock.calls.at(-1)![1]
+    sender.send.mockClear()
+    second('b', {} as never)
+    const sent = sender.send.mock.calls.map((call: unknown[]) => call[1]) as { type: string }[]
+    expect(sent.some((payload) => payload.type === 'resync')).toBe(false)
+  })
+
   it('claims the PTY grid on fit and reports the size actually in effect', async () => {
     const runtime = makeRuntime()
     runtime.getTerminalSize.mockReturnValue({ cols: 132, rows: 40 })

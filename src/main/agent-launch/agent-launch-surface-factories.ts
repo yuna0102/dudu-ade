@@ -32,6 +32,8 @@ export type AgentLaunchSurfaceFactory = {
     withoutPrompt?: true
     firstMessage?: StructuredAgentSessionFirstMessage
     signal?: AbortSignal
+    /** The CLI conversation this chat adopts. */
+    resumeFrom?: { providerSessionId: string }
   }): Promise<AgentLaunchStructuredSurface>
   createTerminalAgent(args: {
     worktreeId: string

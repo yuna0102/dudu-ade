@@ -1,7 +1,7 @@
 import type { Terminal } from '@xterm/xterm'
 import { PaneReparentFrameTracker } from '@/lib/pane-manager/pane-reparent-frame-tracker'
 
-type PreviewBoxFitTerminal = Pick<Terminal, 'rows' | 'buffer'>
+type PreviewBoxFitTerminal = Pick<Terminal, 'rows' | 'buffer' | 'modes'>
 
 /** Replay at real PTY dimensions to avoid ANSI rewrap corruption; scale oversized frames and anchor the end containing the cursor. */
 export function createPreviewBoxFit(args: {
@@ -9,6 +9,7 @@ export function createPreviewBoxFit(args: {
   getTerminal: () => PreviewBoxFitTerminal | null
 }): { fit: () => void; schedule: () => void; dispose: () => void } {
   let disposed = false
+  let lastAnchorTop: boolean | null = null
   const frames = new PaneReparentFrameTracker(() => disposed)
   const fit = (): void => {
     const terminal = args.getTerminal()
@@ -21,7 +22,15 @@ export function createPreviewBoxFit(args: {
     args.container.style.transform = scale < 1 ? `scale(${scale})` : ''
     const cellHeight = screen.offsetHeight / Math.max(1, terminal.rows)
     const cursorBottom = (terminal.buffer.active.cursorY + 1) * cellHeight * scale
-    const anchorTop = cursorBottom <= box.clientHeight
+    // Hysteresis of one row: a prompt on the last row sits at the box edge, and rounding there flipped the anchor on every keystroke.
+    const slack = cellHeight * scale
+    // Mid synchronized redraw the cursor is wherever the TUI is painting, not where it will rest.
+    const settled = !terminal.modes.synchronizedOutputMode
+    const anchorTop =
+      lastAnchorTop === null || (settled && Math.abs(cursorBottom - box.clientHeight) > slack)
+        ? cursorBottom <= box.clientHeight
+        : lastAnchorTop
+    lastAnchorTop = anchorTop
     box.style.alignItems = anchorTop ? 'flex-start' : 'flex-end'
     args.container.style.transformOrigin = anchorTop ? 'top left' : 'bottom left'
   }

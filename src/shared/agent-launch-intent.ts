@@ -58,6 +58,8 @@ export type AgentLaunchIntent = {
   nativeChatDefault?: boolean
   /** `agent.launch`'s `surface`: the user's pick for this launch, ahead of either default. */
   surface?: AgentLaunchSurface
+  /** `agent.launch`'s `resumeFrom`: the CLI conversation a chat adopts. Never downgraded to a terminal. */
+  resumeFrom?: { providerSessionId: string }
 }
 
 /** Placement cannot fail a launch: missing groups fall back to the anchor's group, then the active group. */

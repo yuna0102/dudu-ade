@@ -4,11 +4,16 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
 import type { TerminalAgentModel } from '../../shared/dudu-ade-terminal-models'
+import { recentTerminalHandoffs, recordTerminalHandoff } from './terminal-handoffs'
+import { registerBoardMarkdownHandlers } from './board-markdown'
+import { registerTranscriptAssetHandlers } from './transcript-assets'
+import { registerArtifactPageHandlers } from './artifact-page-protocol'
 
 const TAIL_BYTES = 256 * 1024
 const PS_TIMEOUT_MS = 4_000
 
 type ClaudeProcess = { pid: number; command: string }
+export type ClaudePane = ClaudeProcess & { paneKey: string; configDir: string }
 type CachedModel = { mtimeMs: number; size: number; model: string | null }
 
 // Session logs only change when a turn lands; unchanged files cost one stat.
@@ -16,8 +21,11 @@ const modelByLogPath = new Map<string, CachedModel>()
 
 function run(command: string, args: string[]): Promise<string> {
   return new Promise((resolve) => {
-    execFile(command, args, { timeout: PS_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) =>
-      resolve(error ? '' : stdout)
+    execFile(
+      command,
+      args,
+      { timeout: PS_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+      (error, stdout) => resolve(error ? '' : stdout)
     )
   })
 }
@@ -85,7 +93,9 @@ async function readTail(path: string, size: number): Promise<string> {
 
 async function sessionLogModel(configDir: string, pid: number): Promise<string | null> {
   try {
-    const session = JSON.parse(await readFile(join(configDir, 'sessions', `${pid}.json`), 'utf8')) as {
+    const session = JSON.parse(
+      await readFile(join(configDir, 'sessions', `${pid}.json`), 'utf8')
+    ) as {
       sessionId?: unknown
       cwd?: unknown
     }
@@ -112,14 +122,14 @@ async function sessionLogModel(configDir: string, pid: number): Promise<string |
   }
 }
 
-/** Model and effort per Orca pane key (`tabId:leafId`) for every running Claude Code process. */
-export async function readTerminalAgentModels(): Promise<Record<string, TerminalAgentModel>> {
+/** Running Claude Code processes that belong to an Orca pane, with their config folder. */
+export async function readClaudePanes(): Promise<ClaudePane[]> {
   if (process.platform === 'win32') {
-    return {}
+    return []
   }
   const processes = parseClaudeProcesses(await run('ps', ['-axww', '-o', 'pid=,command=']))
   if (processes.length === 0) {
-    return {}
+    return []
   }
   const envOutput = await run('ps', [
     'eww',
@@ -135,15 +145,27 @@ export async function readTerminalAgentModels(): Promise<Record<string, Terminal
       envByPid.set(pid, line)
     }
   }
+  return processes.flatMap(({ pid, command }) => {
+    const env = envByPid.get(pid) ?? ''
+    const paneKey = envValue(env, 'ORCA_PANE_KEY')
+    return paneKey
+      ? [
+          {
+            pid,
+            command,
+            paneKey,
+            configDir: envValue(env, 'CLAUDE_CONFIG_DIR') ?? join(homedir(), '.claude')
+          }
+        ]
+      : []
+  })
+}
+
+/** Model and effort per Orca pane key (`tabId:leafId`) for every running Claude Code process. */
+export async function readTerminalAgentModels(): Promise<Record<string, TerminalAgentModel>> {
   const result: Record<string, TerminalAgentModel> = {}
   await Promise.all(
-    processes.map(async ({ pid, command }) => {
-      const env = envByPid.get(pid) ?? ''
-      const paneKey = envValue(env, 'ORCA_PANE_KEY')
-      if (!paneKey) {
-        return
-      }
-      const configDir = envValue(env, 'CLAUDE_CONFIG_DIR') ?? join(homedir(), '.claude')
+    (await readClaudePanes()).map(async ({ pid, command, paneKey, configDir }) => {
       const model =
         (await sessionLogModel(configDir, pid)) ?? /\s--model[\s=](\S+)/.exec(command)?.[1] ?? null
       result[paneKey] = { model, effort: effortFromCommand(command) }
@@ -152,6 +174,15 @@ export async function readTerminalAgentModels(): Promise<Record<string, Terminal
   return result
 }
 
-export function registerDuduAdeHandlers(): void {
+export function registerDuduAdeHandlers(getProjectRoots: () => string[] = () => []): void {
+  registerBoardMarkdownHandlers(getProjectRoots)
+  registerTranscriptAssetHandlers(readClaudePanes)
+  registerArtifactPageHandlers()
   ipcMain.handle('duduAde:terminalAgentModels', () => readTerminalAgentModels())
+  ipcMain.handle('duduAde:terminalHandoffs', () => recentTerminalHandoffs())
+  ipcMain.handle('duduAde:recordHandoff', (_event, from: unknown, to: unknown) => {
+    if (typeof from === 'string' && typeof to === 'string') {
+      recordTerminalHandoff(from, to)
+    }
+  })
 }

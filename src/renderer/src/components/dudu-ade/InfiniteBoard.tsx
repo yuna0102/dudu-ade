@@ -1,39 +1,52 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
 import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import {
   TERMINAL_CARD_SIZE,
-  arrangeGroups,
-  assetCardKey,
   centerViewportOn,
+  zoomViewportAt,
   findFreeSlot,
   fitViewportToCards,
   hitTestFrames,
-  zoomViewportAt,
   type BoardCardGeometry,
   type BoardRect,
   type BoardViewport,
   type LayoutPreset
 } from './board-layout-state'
-import { paneKeyOf } from './board-agent-labels'
 import { arrangeBoard } from './board-sync'
-import { ASSET_DRAG_TYPE, AssetDock } from './AssetDock'
+import { AssetDock } from './AssetDock'
 import { AssetLightbox } from './AssetLightbox'
-import { BoardAssetCard } from './BoardAssetCard'
-import { BoardCategoryFrame } from './BoardCategoryFrame'
+import { BoardFrames } from './BoardFrames'
+import { BoardToolOverlays } from './BoardToolOverlays'
+import { selectionRects } from './board-selection'
+import { withoutAutoFiling } from './board-areas'
+import { useBoardLinkRules } from './use-board-link-rules'
 import { BoardMissionMap } from './BoardMissionMap'
 import { ALL_WORKSPACES, BoardToolbar } from './BoardToolbar'
 import { useBoardAutoSync, useBoardViewModel } from './use-board-view-model'
-import { BoardNoteCard } from './BoardNoteCard'
-import { BoardTerminalCard, boardTerminalTitle } from './BoardTerminalCard'
+import { boardTerminalTitle } from './BoardTerminalCard'
 import { BoardWorkspaceTabs } from './BoardWorkspaceTabs'
 import type { BoardCardChange } from './use-board-card-drag'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore } from './dudu-ade-store'
-import { useBoardTerminalMeta, useBoardTerminals } from './use-board-terminals'
+import {
+  useBoardHandoffFlows,
+  useBoardTerminalMeta,
+  useBoardTerminals
+} from './use-board-terminals'
+import { useBoardChats } from './use-board-chats'
+import { useBoardLinks } from './use-board-links'
+import { visibleBoardRect } from './board-terminal-focus'
+import { useBoardAssetDrop } from './use-board-asset-drop'
+import { useBoardWheel } from './use-board-wheel'
+import { useBoardTools } from './use-board-tools'
+import { useBoardAutoLayout } from './use-board-auto-layout'
+import { useBoardTerminalFocus } from './use-board-terminal-focus'
+import { BoardLinksLayer } from './BoardLinksLayer'
+import { BoardCards } from './BoardCards'
 
-const WHEEL_ZOOM_SPEED = 0.0015
 const GRID_DOT_SPACING = 24
 const HIGHLIGHT_MS = 1800
 
@@ -45,23 +58,31 @@ export function InfiniteBoard(): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement>(null)
   const board = useDuduAdeStore((s) => s.board)
   const assets = useDuduAdeStore((s) => s.assets)
-  const terminalModels = useDuduAdeStore((s) => s.terminalModels)
+  const ptyModels = useDuduAdeStore((s) => s.terminalModels)
   const focusRequest = useDuduAdeStore((s) => s.focusRequest)
   const setViewport = useDuduAdeStore((s) => s.setViewport)
   const setCard = useDuduAdeStore((s) => s.setCard)
-  const setCards = useDuduAdeStore((s) => s.setCards)
   const updateBoard = useDuduAdeStore((s) => s.updateBoard)
   const showTerminal = useDuduAdeStore((s) => s.showTerminal)
   const addNote = useDuduAdeStore((s) => s.addNote)
-  const addAssetCard = useDuduAdeStore((s) => s.addAssetCard)
   const createCategory = useDuduAdeStore((s) => s.createCategory)
   const updateCategory = useDuduAdeStore((s) => s.updateCategory)
-  const deleteCategory = useDuduAdeStore((s) => s.deleteCategory)
-  const moveCategory = useDuduAdeStore((s) => s.moveCategory)
   const assignCategory = useDuduAdeStore((s) => s.assignCategory)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
-  const { terminals, loaded, refresh } = useBoardTerminals()
-  const meta = useBoardTerminalMeta(terminals)
+  const { terminals: ptyTerminals, loaded, refresh } = useBoardTerminals()
+  const ptyMeta = useBoardTerminalMeta(ptyTerminals)
+  const boardChats = useBoardChats()
+  // Chat sessions ride the terminal pipeline (auto-add, categories, mission map) under their own keys.
+  const terminals = useMemo(
+    () => [...ptyTerminals, ...boardChats.chats],
+    [ptyTerminals, boardChats.chats]
+  )
+  const meta = useMemo(() => new Map([...ptyMeta, ...boardChats.meta]), [ptyMeta, boardChats.meta])
+  const terminalModels = useMemo(
+    () => ({ ...ptyModels, ...boardChats.models }),
+    [ptyModels, boardChats.models]
+  )
+  const flows = useBoardHandoffFlows(terminals)
   const [workspaceFilter, setWorkspaceFilter] = useState(ALL_WORKSPACES)
   const [highlightKey, setHighlightKey] = useState<string | null>(null)
   const [screen, setScreen] = useState({ width: 0, height: 0 })
@@ -70,6 +91,7 @@ export function InfiniteBoard(): React.JSX.Element {
   const viewport = panViewport ?? board.viewport
   const viewportStateRef = useRef(viewport)
   viewportStateRef.current = viewport
+  const stopFocusAnimationRef = useRef<() => void>(() => undefined)
 
   useEffect(() => {
     const element = viewportRef.current
@@ -91,43 +113,40 @@ export function InfiniteBoard(): React.JSX.Element {
     [worktreesByRepo]
   )
 
-  const terminalsByKey = useMemo(() => new Map(terminals.map((terminal) => [terminal.key, terminal])), [terminals])
+  const terminalsByKey = useMemo(
+    () => new Map(terminals.map((terminal) => [terminal.key, terminal])),
+    [terminals]
+  )
   const assetsById = useMemo(() => new Map(assets.map((asset) => [asset.id, asset])), [assets])
 
   useBoardAutoSync({ board, terminals, meta, loaded, workspaceName, updateBoard })
 
-  const { terminalKeySet, liveKeys, collapsedKeys, frames, summaries, missionGroups, minimapRects, workspaces } =
-    useBoardViewModel({ board, terminals, terminalsByKey, assetsById, workspaceFilter, meta, terminalModels, workspaceName })
+  const {
+    terminalKeySet,
+    liveKeys,
+    collapsedKeys,
+    frames,
+    summaries,
+    missionGroups,
+    minimapRects,
+    workspaces
+  } = useBoardViewModel({
+    board,
+    terminals,
+    terminalsByKey,
+    assetsById,
+    workspaceFilter,
+    meta,
+    terminalModels,
+    workspaceName
+  })
 
-  // Native listener: React wheel handlers are passive and cannot stop page zoom.
-  useEffect(() => {
-    const element = viewportRef.current
-    if (!element) {
-      return
-    }
-    const onWheel = (event: WheelEvent): void => {
-      const current = viewportStateRef.current
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault()
-        const rect = element.getBoundingClientRect()
-        setViewport(
-          zoomViewportAt(current, current.zoom * Math.exp(-event.deltaY * WHEEL_ZOOM_SPEED * 4), {
-            x: event.clientX - rect.left,
-            y: event.clientY - rect.top
-          })
-        )
-        return
-      }
-      // Card bodies own their scroll (terminal scrollback, documents).
-      if (event.target instanceof Element && event.target.closest('[data-board-card-body]')) {
-        return
-      }
-      event.preventDefault()
-      setViewport({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY })
-    }
-    element.addEventListener('wheel', onWheel, { passive: false })
-    return () => element.removeEventListener('wheel', onWheel)
-  }, [setViewport])
+  useBoardWheel({
+    viewportRef,
+    viewportStateRef,
+    stopAnimationRef: stopFocusAnimationRef,
+    setViewport
+  })
 
   const centerOn = useCallback(
     (rect: BoardRect): void => {
@@ -152,7 +171,10 @@ export function InfiniteBoard(): React.JSX.Element {
       return
     }
     const categoryId = context.board.categoryOf[focusRequest.key]
-    if (categoryId && context.board.categories.find((category) => category.id === categoryId)?.collapsed) {
+    if (
+      categoryId &&
+      context.board.categories.find((category) => category.id === categoryId)?.collapsed
+    ) {
       context.updateCategory(categoryId, { collapsed: false })
     }
     context.centerOn(geometry)
@@ -184,7 +206,9 @@ export function InfiniteBoard(): React.JSX.Element {
       const point = { x: geometry.x + geometry.w / 2, y: geometry.y + 16 }
       const target = hitTestFrames(
         point,
-        frames.filter(({ category }) => !category.collapsed).map(({ category, rect }) => ({ id: category.id, rect }))
+        frames
+          .filter(({ category }) => !category.collapsed)
+          .map(({ category, rect }) => ({ id: category.id, rect }))
       )
       if ((board.categoryOf[key] ?? null) !== target) {
         assignCategory([key], target)
@@ -197,12 +221,42 @@ export function InfiniteBoard(): React.JSX.Element {
   const commitRef = useRef(commitCard)
   commitRef.current = commitCard
   const onCommitCard = useCallback(
-    (key: string, geometry: BoardCardGeometry, change: BoardCardChange) => commitRef.current(key, geometry, change),
+    (key: string, geometry: BoardCardGeometry, change: BoardCardChange) =>
+      commitRef.current(key, geometry, change),
     []
   )
 
+  const { rectFor, onStartLink, deleteLink, selectedLinkId, setSelectedLinkId, draftLink } =
+    useBoardLinks({
+      board,
+      liveKeys,
+      collapsedKeys,
+      frames,
+      viewportRef,
+      viewportStateRef,
+      updateBoard
+    })
+
+  const { focusedKey, activateCard, onBoardPointerDownCapture, stopFocusAnimation } =
+    useBoardTerminalFocus({ rectFor, screen, viewportStateRef, setPanViewport, setViewport })
+  stopFocusAnimationRef.current = stopFocusAnimation
+  const { applyLink } = useBoardLinkRules({ board, terminalsByKey, meta })
+  const autoLayout = useBoardAutoLayout({ board, liveKeys, collapsedKeys, terminalKeySet, assets })
+  const tools = useBoardTools({
+    board,
+    visibleKeys: liveKeys.filter((key) => !collapsedKeys.has(key)),
+    focusedKey,
+    toBoardPoint,
+    onStartLink,
+    onActivate: activateCard,
+    frameRects: frames
+      .filter(({ category }) => !category.collapsed)
+      .map(({ category, rect }) => ({ id: category.id, rect })),
+    onBeforeLayoutChange: autoLayout.rememberLayout
+  })
+
   const startPan = (event: React.PointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0 || isInsideCard(event.target)) {
+    if (event.button !== 0 || (!tools.panning && isInsideCard(event.target))) {
       return
     }
     const element = event.currentTarget
@@ -227,7 +281,12 @@ export function InfiniteBoard(): React.JSX.Element {
   }
 
   const zoomBy = (factor: number): void => {
-    setViewport(zoomViewportAt(viewport, viewport.zoom * factor, { x: screen.width / 2, y: screen.height / 2 }))
+    setViewport(
+      zoomViewportAt(viewport, viewport.zoom * factor, {
+        x: screen.width / 2,
+        y: screen.height / 2
+      })
+    )
   }
 
   const fitAll = (): void => {
@@ -244,41 +303,20 @@ export function InfiniteBoard(): React.JSX.Element {
     updateBoard((current) => arrangeBoard(current, liveKeys, preset))
   }
 
-  const arrangeCategory = (categoryId: string, rect: BoardRect, keys: string[]): void => {
-    const { cards } = arrangeGroups([{ id: categoryId, keys }], board.cards, 'grid', { x: rect.x, y: rect.y })
-    setCards(cards)
-  }
-
   const addTerminalToBoard = (key: string): void => {
     const occupied = liveKeys.map((liveKey) => board.cards[liveKey])
-    showTerminal(key, board.cards[key] ?? findFreeSlot(occupied, TERMINAL_CARD_SIZE, 3, screenCenterPoint()))
+    showTerminal(
+      key,
+      board.cards[key] ?? findFreeSlot(occupied, TERMINAL_CARD_SIZE, 3, screenCenterPoint())
+    )
     setTimeout(() => useDuduAdeStore.getState().focusCard(key), 0)
   }
 
   const offBoardTerminals = terminals.filter((terminal) => !liveKeys.includes(terminal.key))
 
-  const viewportRect: BoardRect = {
-    x: -viewport.x / viewport.zoom,
-    y: -viewport.y / viewport.zoom,
-    w: Math.max(1, screen.width) / viewport.zoom,
-    h: Math.max(1, screen.height) / viewport.zoom
-  }
+  const viewportRect = visibleBoardRect(viewport, screen)
 
-  const onDrop = (event: React.DragEvent<HTMLDivElement>): void => {
-    const assetId = event.dataTransfer.getData(ASSET_DRAG_TYPE)
-    if (!assetId) {
-      return
-    }
-    event.preventDefault()
-    const point = toBoardPoint(event.clientX, event.clientY)
-    const at = { x: point.x - 160, y: point.y - 16 }
-    addAssetCard(assetId, at)
-    const target = hitTestFrames(
-      { x: point.x, y: point.y },
-      frames.filter(({ category }) => !category.collapsed).map(({ category, rect }) => ({ id: category.id, rect }))
-    )
-    assignCategory([assetCardKey(assetId)], target)
-  }
+  const assetDrop = useBoardAssetDrop({ frames, toBoardPoint })
 
   const dotSize = GRID_DOT_SPACING * viewport.zoom
   return (
@@ -287,92 +325,98 @@ export function InfiniteBoard(): React.JSX.Element {
         <BoardWorkspaceTabs />
         <div
           ref={viewportRef}
-          className="relative min-h-0 flex-1 cursor-default overflow-hidden bg-background select-none"
+          className={cn(
+            'relative min-h-0 flex-1 overflow-hidden bg-background select-none',
+            tools.panning ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+          )}
           style={{
             backgroundImage:
               'radial-gradient(circle, color-mix(in srgb, var(--muted-foreground) 28%, transparent) 1px, transparent 1px)',
             backgroundSize: `${dotSize}px ${dotSize}px`,
             backgroundPosition: `${viewport.x}px ${viewport.y}px`
           }}
-          onPointerDown={startPan}
-          onDragOver={(event) => {
-            if (event.dataTransfer.types.includes(ASSET_DRAG_TYPE)) {
-              event.preventDefault()
-              event.dataTransfer.dropEffect = 'copy'
+          onPointerDownCapture={(event) => {
+            onBoardPointerDownCapture(event)
+            if (!isInsideCard(event.target)) {
+              setSelectedLinkId(null)
             }
+            // Hand tool and Space pan from anywhere, even over a card.
+            if (
+              tools.panning &&
+              event.target instanceof Element &&
+              !event.target.closest('[data-board-ui]')
+            ) {
+              event.stopPropagation()
+              startPan(event)
+              return
+            }
+            tools.onToolPointerDownCapture(event)
           }}
-          onDrop={onDrop}
+          onDragOver={assetDrop.onDragOver}
+          onDrop={assetDrop.onDrop}
         >
           <div
-            className="absolute top-0 left-0"
+            className={cn(
+              'absolute top-0 left-0',
+              // Only while auto layout moves cards; a user's drag must track the pointer.
+              autoLayout.animating &&
+                '[&_[data-board-card]]:transition-[left,top] [&_[data-board-card]]:duration-250 motion-reduce:[&_[data-board-card]]:transition-none'
+            )}
             style={{
               transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
               transformOrigin: '0 0'
             }}
           >
-            {frames.map(({ category, keys, rect }) => (
-              <BoardCategoryFrame
-                key={category.id}
-                category={category}
-                rect={rect}
-                zoom={viewport.zoom}
-                summary={summaries.get(category.id) ?? { count: 0, buckets: { working: 0, attention: 0, waiting: 0 }, models: '' }}
-                onMoveBy={(dx, dy) => moveCategory(category.id, keys, dx, dy)}
-                onRename={(name) => updateCategory(category.id, { name })}
-                onColor={(color) => updateCategory(category.id, { color })}
-                onToggleCollapse={() => updateCategory(category.id, { collapsed: !category.collapsed })}
-                onArrange={() => arrangeCategory(category.id, rect, keys)}
-                onDelete={() => deleteCategory(category.id)}
-              />
-            ))}
-            {liveKeys.map((key) => {
-              if (collapsedKeys.has(key)) {
-                return null
+            <BoardFrames
+              frames={frames}
+              board={board}
+              zoom={viewport.zoom}
+              summaries={summaries}
+              selectedId={tools.selectedAreaId}
+              renamingId={tools.renamingAreaId}
+              onSelect={tools.setSelectedAreaId}
+            />
+            <BoardCards
+              liveKeys={liveKeys}
+              collapsedKeys={collapsedKeys}
+              terminalKeySet={terminalKeySet}
+              board={board}
+              terminalsByKey={terminalsByKey}
+              assets={assets}
+              assetsById={assetsById}
+              meta={meta}
+              terminalModels={terminalModels}
+              highlightKey={highlightKey}
+              zoom={viewport.zoom}
+              workspaceName={workspaceName}
+              onCommitCard={onCommitCard}
+              onStartLink={onStartLink}
+              focusedKey={focusedKey}
+              onActivate={activateCard}
+            />
+            <BoardLinksLayer
+              links={board.links}
+              rectFor={(key) => autoLayout.footprints[key] ?? rectFor(key)}
+              flows={flows}
+              draft={draftLink}
+              zoom={viewport.zoom}
+              selectedId={selectedLinkId}
+              onSelect={setSelectedLinkId}
+              onUpdate={(id, patch) =>
+                updateBoard((current) => ({
+                  links: current.links.map((link) =>
+                    link.id === id ? { ...link, ...patch } : link
+                  )
+                }))
               }
-              const geometry = board.cards[key]
-              const highlighted = highlightKey === key
-              const terminal = terminalsByKey.get(key)
-              if (terminal) {
-                return (
-                  <BoardTerminalCard
-                    key={key}
-                    terminal={terminal}
-                    workspaceName={workspaceName(terminal.worktreeId, terminal.worktreePath)}
-                    geometry={geometry}
-                    zoom={viewport.zoom}
-                    status={meta.get(key)?.status}
-                    model={terminalModels[paneKeyOf(terminal)]}
-                    highlighted={highlighted}
-                    onCommitCard={onCommitCard}
-                  />
-                )
-              }
-              const note = board.notes[key]
-              if (note) {
-                return (
-                  <BoardNoteCard
-                    key={key}
-                    noteKey={key}
-                    note={note}
-                    geometry={geometry}
-                    zoom={viewport.zoom}
-                    highlighted={highlighted}
-                    onCommitCard={onCommitCard}
-                  />
-                )
-              }
-              const asset = assetsById.get(key.slice('asset:'.length))
-              return asset ? (
-                <BoardAssetCard
-                  key={key}
-                  asset={asset}
-                  card={geometry}
-                  zoom={viewport.zoom}
-                  highlighted={highlighted}
-                  onCommitCard={onCommitCard}
-                />
-              ) : null
-            })}
+              onApply={applyLink}
+              onDelete={deleteLink}
+            />
+            <BoardToolOverlays
+              rects={selectionRects(tools.selectedKeys, frames, rectFor)}
+              draft={tools.draftRect}
+              zoom={viewport.zoom}
+            />
           </div>
 
           {loaded && terminals.length === 0 && liveKeys.length === 0 ? (
@@ -401,11 +445,26 @@ export function InfiniteBoard(): React.JSX.Element {
               createCategory(DUDU_ADE_COPY.newCategory, { x: center.x - 180, y: center.y - 80 })
             }}
             onAddTerminal={addTerminalToBoard}
-            onAddNote={(kind) => {
+            onAddNote={(kind, note) => {
               const center = screenCenterPoint()
-              addNote(kind, { x: center.x - 140, y: center.y - 120 })
+              return addNote(kind, { x: center.x - 140, y: center.y - 120 }, note)
             }}
             onPreset={applyPreset}
+            tool={tools.tool}
+            onTool={tools.setTool}
+            canGroup={tools.selectedKeys.size > 0}
+            selectionSize={tools.selectedKeys.size}
+            onAlign={tools.alignSelection}
+            onRemoveSelection={tools.removeSelection}
+            onGroup={tools.groupSelection}
+            onTidy={autoLayout.tidy}
+            canUndoTidy={autoLayout.canUndoTidy}
+            onUndoTidy={autoLayout.undoTidy}
+            autoPush={board.autoPush !== false}
+            onToggleAutoPush={() =>
+              updateBoard((current) => ({ autoPush: current.autoPush === false }))
+            }
+            onAutoClassify={() => updateBoard(withoutAutoFiling)}
           />
 
           <BoardMissionMap
@@ -421,9 +480,6 @@ export function InfiniteBoard(): React.JSX.Element {
               })
             }
           />
-          <div className="pointer-events-none absolute bottom-3 left-3 text-2xs text-muted-foreground">
-            {DUDU_ADE_COPY.boardHint}
-          </div>
           <AssetLightbox />
         </div>
       </div>

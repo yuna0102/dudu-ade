@@ -1,3 +1,7 @@
+import {
+  TERMINAL_VIEWPORT_MAX_COLS,
+  TERMINAL_VIEWPORT_MAX_ROWS
+} from '../../../../shared/terminal-viewport'
 import type { PreviewTerminalLinkHandler } from './preview-terminal-links'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ITheme, Terminal } from '@xterm/xterm'
@@ -55,6 +59,9 @@ export function AgentTerminalPreview({
   linkSource,
   onBrowserForeground,
   claimPtyGrid = true,
+  gridClaimToken,
+  replayRows = PREVIEW_SCROLLBACK_ROWS,
+  scrollbackBufferRows = PREVIEW_SCROLLBACK_BUFFER_ROWS,
   focusOnConnect = true
 }: {
   ptyId: string
@@ -66,6 +73,11 @@ export function AgentTerminalPreview({
   onBrowserForeground?: () => void
   /** Board cards only scale to their box; resizing the PTY would reflow the user's real pane. */
   claimPtyGrid?: boolean
+  /** When set, the grid is claimed only as this value changes, not on every box resize (board card drags). */
+  gridClaimToken?: string
+  /** History rows replayed on connect; a dialog needs little, a board card is read at length. */
+  replayRows?: number
+  scrollbackBufferRows?: number
   /** Many board cards connect at once; none may steal keyboard focus. */
   focusOnConnect?: boolean
 }): React.JSX.Element {
@@ -83,6 +95,11 @@ export function AgentTerminalPreview({
   const terminalInputRef = useRef(terminalInput)
   const onRequestCloseRef = useRef(onRequestClose)
   const claimPtyGridRef = useRef(claimPtyGrid)
+  const gridClaimTokenRef = useRef(gridClaimToken)
+  // Read at connect only; changing them does not reconnect a live preview.
+  const replayRowsRef = useRef(replayRows)
+  const scrollbackBufferRowsRef = useRef(scrollbackBufferRows)
+  const gridClaimRef = useRef<{ schedule: () => void } | null>(null)
   const focusOnConnectRef = useRef(focusOnConnect)
   const { terminalTheme: composedTheme, terminalMode } = useMemo(() => {
     if (!settings) {
@@ -108,6 +125,14 @@ export function AgentTerminalPreview({
     terminalInputRef.current = terminalInput
     onRequestCloseRef.current = onRequestClose
   }, [settings, macOptionAsAlt, terminalInput, onRequestClose, linkSource, onBrowserForeground])
+
+  useLayoutEffect(() => {
+    claimPtyGridRef.current = claimPtyGrid
+    gridClaimTokenRef.current = gridClaimToken
+    if (claimPtyGrid && gridClaimToken !== undefined) {
+      gridClaimRef.current?.schedule()
+    }
+  }, [claimPtyGrid, gridClaimToken])
 
   // Font changes retain the replay-driven fit, grid claim and input-owner reset.
   useEffect(() => {
@@ -163,13 +188,14 @@ export function AgentTerminalPreview({
       container,
       getTerminal: () => terminal
     })
+    gridClaimRef.current = gridClaim
     // Box growth/shrink (window resize) changes the reachable grid.
     const boxResizeObserver =
       typeof ResizeObserver === 'undefined'
         ? null
         : new ResizeObserver(() => {
             boxFit.schedule()
-            if (claimPtyGridRef.current) {
+            if (claimPtyGridRef.current && gridClaimTokenRef.current === undefined) {
               gridClaim.schedule()
             }
           })
@@ -219,9 +245,9 @@ export function AgentTerminalPreview({
             macOptionIsMeta: macOptionAsAltRef.current === 'true',
             theme: terminalTheme,
             themeMode: terminalMode,
-            cols: clamp(snap.cols ?? FALLBACK_COLS, 2, 500),
-            rows: clamp(snap.rows ?? FALLBACK_ROWS, 2, 200),
-            scrollback: PREVIEW_SCROLLBACK_BUFFER_ROWS
+            cols: clamp(snap.cols ?? FALLBACK_COLS, 2, TERMINAL_VIEWPORT_MAX_COLS),
+            rows: clamp(snap.rows ?? FALLBACK_ROWS, 2, TERMINAL_VIEWPORT_MAX_ROWS),
+            scrollback: scrollbackBufferRowsRef.current
           }),
           kittyKeyboardModes,
           sessionKey: ptyId,
@@ -243,8 +269,8 @@ export function AgentTerminalPreview({
       } else if (replaceExisting) {
         // Why: keep the old frame visible during capture, then atomically replace it once the authoritative snapshot arrives.
         terminal.resize(
-          clamp(snap.cols ?? FALLBACK_COLS, 2, 500),
-          clamp(snap.rows ?? FALLBACK_ROWS, 2, 200)
+          clamp(snap.cols ?? FALLBACK_COLS, 2, TERMINAL_VIEWPORT_MAX_COLS),
+          clamp(snap.rows ?? FALLBACK_ROWS, 2, TERMINAL_VIEWPORT_MAX_ROWS)
         )
         linkInteraction?.dispose()
         linkInteraction = null
@@ -306,7 +332,7 @@ export function AgentTerminalPreview({
       refreshInFlight = true
       // Why: a failed or absent transport must show the unavailable message, not a blank dialog.
       const connection = await previewApi
-        .connect(ptyId, { scrollbackRows: PREVIEW_SCROLLBACK_ROWS })
+        .connect(ptyId, { scrollbackRows: replayRowsRef.current })
         .catch(() => null)
       if (disposed) {
         return
@@ -345,6 +371,7 @@ export function AgentTerminalPreview({
         clearTimeout(retryTimer)
       }
       gridClaim.dispose()
+      gridClaimRef.current = null
       boxResizeObserver?.disconnect()
       releaseTerminal()
     }

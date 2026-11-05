@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { DUDU_ADE_COPY } from '../dudu-ade/dudu-ade-copy'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import {
@@ -54,6 +55,11 @@ export async function reportCliChatResumeFailureInChat(
     dropChat()
     await reportCliChatResumeOwner(owner, openOwner, target)
   }
+}
+
+/** The terminal is gone by then, so a create that never answers must not stay silent. */
+export function startCliChatResumeSlowCreateNotice(): ReturnType<typeof setTimeout> {
+  return setTimeout(() => toast.error(DUDU_ADE_COPY.chatCreateSlow), 120_000)
 }
 
 /** Said in the chat that took the terminal's place, since that terminal is gone. */

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Terminal } from '@xterm/xterm'
 import { createPreviewBoxFit } from './preview-terminal-box-fit'
 
@@ -160,4 +160,60 @@ it('does not cancel another owner when both use the same container', () => {
   expect([...frames.keys()]).toEqual([1])
   current.dispose()
   expect(cancelFrame.mock.calls).toEqual([[0], [1]])
+})
+
+describe('anchor end', () => {
+  // 24 rows * 16px * 0.75 scale = 12px a row, in a 240px box: row 19 ends exactly on the edge.
+  const write = (terminal: Terminal, data: string): Promise<void> =>
+    new Promise((resolve) => terminal.write(data, resolve))
+  const moveTo = (terminal: Terminal, cursorY: number): Promise<void> =>
+    write(terminal, `\u001b[${cursorY + 1};1H`)
+  const setup = () => {
+    const owner = harness()
+    const terminal = owner.read()
+    if (!terminal) {
+      throw new Error('terminal missing')
+    }
+    return { owner, terminal }
+  }
+
+  it('holds while the cursor steps across the box edge, as a prompt does on each keystroke', async () => {
+    const { owner, terminal } = setup()
+    const anchors: string[] = []
+    for (const cursorY of [19, 20, 19, 20, 18, 20]) {
+      await moveTo(terminal, cursorY)
+      owner.fit()
+      anchors.push(owner.box.style.alignItems)
+    }
+    expect(terminal.buffer.active.cursorY).toBe(20)
+    expect(new Set(anchors)).toEqual(new Set(['flex-start']))
+  })
+
+  it('still follows a cursor that really moved to the other end', async () => {
+    const { owner, terminal } = setup()
+    await moveTo(terminal, 3)
+    owner.fit()
+    expect(owner.box.style.alignItems).toBe('flex-start')
+    await moveTo(terminal, 23)
+    owner.fit()
+    expect(owner.box.style.alignItems).toBe('flex-end')
+    expect(owner.container.style.transformOrigin).toBe('bottom left')
+    await moveTo(terminal, 3)
+    owner.fit()
+    expect(owner.box.style.alignItems).toBe('flex-start')
+  })
+
+  it('ignores where the cursor is during a synchronized redraw', async () => {
+    const { owner, terminal } = setup()
+    await moveTo(terminal, 23)
+    owner.fit()
+    expect(owner.box.style.alignItems).toBe('flex-end')
+    // A TUI repainting from the top, split across two chunks.
+    await write(terminal, '\u001b[?2026h\u001b[1;1H')
+    owner.fit()
+    expect(owner.box.style.alignItems).toBe('flex-end')
+    await write(terminal, '\u001b[24;1H\u001b[?2026l')
+    owner.fit()
+    expect(owner.box.style.alignItems).toBe('flex-end')
+  })
 })

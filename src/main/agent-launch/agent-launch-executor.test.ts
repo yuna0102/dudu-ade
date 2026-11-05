@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: agent launch scenarios share one setup harness; splitting would duplicate it. */
 import { EVERY_AGENT_CHAT } from '../../shared/native-chat/every-agent-chat.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
 import { executeAgentLaunch, type AgentLaunchExecution } from './agent-launch-executor'
@@ -374,6 +375,36 @@ describe("a caller's chat default in place of the host's", () => {
 })
 
 describe('a launch into a workspace that already exists', () => {
+  it('hands the resumed conversation to the chat', async () => {
+    const h = harness({})
+    await h.run({
+      agent: 'claude',
+      target: { kind: 'existing', worktree: 'wt-7' },
+      surface: 'chat',
+      resumeFrom: { providerSessionId: 'conv-1' }
+    })
+    expect(h.createStructuredSession).toHaveBeenCalledWith(
+      expect.objectContaining({ resumeFrom: { providerSessionId: 'conv-1' } })
+    )
+  })
+
+  it('never opens a terminal for a refused resume, which would be a second writer', async () => {
+    const refusal = new AgentLaunchStructuredSessionRefusedError(
+      'structured_agent_session_unsupported',
+      'unsupported'
+    )
+    const h = harness({ structuredCreateError: refusal })
+    await expect(
+      h.run({
+        agent: 'claude',
+        target: { kind: 'existing', worktree: 'wt-7' },
+        surface: 'chat',
+        resumeFrom: { providerSessionId: 'conv-1' }
+      })
+    ).rejects.toBe(refusal)
+    expect(h.calls).not.toContain('createTerminalAgent')
+  })
+
   it('opens a session without creating anything', async () => {
     const h = harness({})
     const result = await h.run({

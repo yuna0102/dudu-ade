@@ -9,7 +9,8 @@ import {
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_RESUME_RUNTIME_CAPABILITY
 } from '../shared/agent-launch-runtime-capability'
 import { createStructuredAgentSessionOperationId } from '../shared/agent-session/lifecycle/structured-agent-session-mutation'
 import { parseAgentSessionOperationTimestamp } from '../shared/agent-session/agent-session-host-authority'
@@ -38,6 +39,24 @@ export type CliAgentLaunch = {
   sessionOptions?: Record<string, string>
   operationId?: string
   surface?: AgentLaunchSurface
+  resumeFrom?: { providerSessionId: string }
+}
+
+function readResumeFlag(
+  flags: Flags,
+  surface: AgentLaunchSurface | undefined
+): { providerSessionId: string } | undefined {
+  if (!flags.has('resume')) {
+    return undefined
+  }
+  const providerSessionId = getRequiredStringFlag(flags, 'resume')
+  if (surface !== 'chat' || flags.has('prompt')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--resume needs --surface chat and cannot take --prompt.'
+    )
+  }
+  return { providerSessionId }
 }
 
 function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
@@ -84,9 +103,11 @@ export function readCliAgentLaunch(
     throw new RuntimeClientError('invalid_argument', 'Malformed --retry-launch operation ID')
   }
   const surface = readSurfaceFlag(flags)
+  const resumeFrom = readResumeFlag(flags, surface)
   return {
     agent,
     ...(surface ? { surface } : {}),
+    ...(resumeFrom ? { resumeFrom } : {}),
     ...(operationId ? { operationId } : {}),
     ...(typeof prompt === 'string' && prompt.trim()
       ? { prompt: { text: prompt, delivery: 'submit' as const } }
@@ -133,6 +154,12 @@ export async function callAgentLaunch(
   }
   if (launch.surface && !capabilities.includes(AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError('incompatible_runtime', SURFACE_UNSUPPORTED_MESSAGE)
+  }
+  if (launch.resumeFrom && !capabilities.includes(AGENT_LAUNCH_RESUME_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot resume a conversation as a chat from the CLI. Update Orca on the execution host.'
+    )
   }
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(

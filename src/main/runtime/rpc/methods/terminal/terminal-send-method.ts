@@ -21,6 +21,7 @@ import {
   observeReplayedTerminalPrompt
 } from './terminal-prompt-receipt'
 import { observeQuestionAnswerSend } from './terminal-send-question-answered'
+import { recordTerminalHandoff } from '../../../../dudu-ade/terminal-handoffs'
 
 // Every refused send reports the same zero-byte result, with the guard's reason when it has one.
 function refusedSend(
@@ -249,6 +250,8 @@ export const TERMINAL_SEND_METHODS = [
       }
       if (result.accepted !== true) {
         mobileFloorClaim.current?.rollback()
+      } else if (params.fromTerminal) {
+        recordTerminalHandoff(params.fromTerminal, params.terminal)
       }
       if (
         result.accepted === true &&

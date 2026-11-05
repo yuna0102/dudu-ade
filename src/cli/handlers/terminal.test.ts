@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeClient, RuntimeClientError } from '../runtime-client'
 import type { CliStatusResult } from '../../shared/runtime-types'
 import {
@@ -312,6 +312,9 @@ describe('terminal close CLI', () => {
 })
 
 describe('terminal send CLI', () => {
+  // Runs inside Orca terminals too, whose own handle would otherwise ride along as fromTerminal.
+  beforeEach(() => vi.stubEnv('ORCA_TERMINAL_HANDLE', ''))
+  afterEach(() => vi.unstubAllEnvs())
   const promptClient = (call: RuntimeClient['call'], supported: boolean) =>
     terminalClient(call, {
       state: 'ready',

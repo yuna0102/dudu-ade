@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
@@ -13,6 +14,8 @@ import type {
   RuntimeTerminalResolvePane,
   RuntimeTerminalWait
 } from '../../../../shared/runtime-types'
+import type { TerminalPaneLayoutNode } from '../../../../shared/terminal-tab-types'
+import { DUDU_ADE_COPY } from '../dudu-ade/dudu-ade-copy'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
 export type CliChatResumeCloseHooks = {
@@ -24,7 +27,7 @@ export type CliChatResumeCloseHooks = {
   refused: () => void
 }
 
-/** The panes the close takes, as the host names them: the source's and every bound pane of its tab. */
+/** The panes the close takes, as the host names them: only the source's. Other panes of its tab stay. */
 export function cliChatResumeClosingPaneKeys(
   state: AppState,
   source: CliChatResumeSource
@@ -32,10 +35,33 @@ export function cliChatResumeClosingPaneKeys(
   return closingLeaves(state, source).map((leaf) => toHostSessionPaneKey(`${source.tabId}:${leaf}`))
 }
 
-function closingLeaves(state: AppState, source: CliChatResumeSource): string[] {
+function closingLeaves(_state: AppState, source: CliChatResumeSource): string[] {
+  return [source.paneKey.slice(source.tabId.length + 1)]
+}
+
+function layoutLeaves(node: TerminalPaneLayoutNode | null | undefined): string[] {
+  if (!node) {
+    return []
+  }
+  return node.type === 'leaf'
+    ? [node.leafId]
+    : [...layoutLeaves(node.first), ...layoutLeaves(node.second)]
+}
+
+/**
+ * Every other pane of the source's tab, drawn or bound. Closing the tab would stop them all, so with
+ * any here only the source pane may go: one tab can hold several separate agents.
+ */
+export function cliChatResumeOtherPanes(state: AppState, source: CliChatResumeSource): string[] {
   const leafId = source.paneKey.slice(source.tabId.length + 1)
-  const bindings = state.terminalLayoutsByTabId[source.tabId]?.ptyIdsByLeafId ?? {}
-  return [...new Set([leafId, ...Object.keys(bindings).filter((leaf) => bindings[leaf])])]
+  const layout = state.terminalLayoutsByTabId[source.tabId]
+  const bindings = layout?.ptyIdsByLeafId ?? {}
+  return [
+    ...new Set([
+      ...layoutLeaves(layout?.root),
+      ...Object.keys(bindings).filter((leaf) => bindings[leaf])
+    ])
+  ].filter((leaf) => leaf !== leafId)
 }
 
 export async function closeCliChatResumeTerminal(
@@ -86,6 +112,78 @@ export async function closeCliChatResumeTerminal(
     })
   )
   hooks.prepared()
+  /** Sent before the close so no exit can be missed; skips the compatibility await already passed. */
+  const waitForExits = (): Promise<void> =>
+    Promise.all(
+      terminals.map((terminal) =>
+        callRuntimeRpc<{ wait: RuntimeTerminalWait }>(
+          target,
+          'terminal.wait',
+          {
+            terminal: terminal.handle,
+            for: 'exit',
+            timeoutMs: 15_000
+          },
+          { signal, timeoutMs: 16_000, skipCompatibilityCheck: true }
+        )
+      )
+    ).then((results) => {
+      if (
+        results.some(
+          ({ wait }) =>
+            !wait.satisfied ||
+            wait.status !== 'exited' ||
+            ((wait.exitCode === null || wait.exitCode < 0) &&
+              wait.exitCause?.kind !== 'operator_close' &&
+              wait.exitCause?.kind !== 'signaled')
+        )
+      ) {
+        throw new Error('terminal exit unproven')
+      }
+    })
+  const changedSinceCheck = (): boolean => {
+    const current = useAppStore.getState()
+    const currentPtyIds = collectTabPtyIds(current, source.tabId)
+    return (
+      signal.aborted ||
+      !isCurrent() ||
+      currentPtyIds.length !== ptyIds.length ||
+      currentPtyIds.some((id) => !ptyIds.includes(id)) ||
+      originals.some((original) => {
+        if (!original) {
+          return true
+        }
+        const next = captureTerminalSurfaceIdentity(
+          current,
+          source.workspaceId,
+          source.tabId,
+          original.leafId
+        )
+        return !next || !isRetainedTerminalSurfaceIdentity(original, next)
+      })
+    )
+  }
+  if (cliChatResumeOtherPanes(state, source).length > 0) {
+    // The tab's running-process prompt speaks for the whole tab, so a pane with another job stays.
+    if (!consents) {
+      toast(DUDU_ADE_COPY.paneBusyKeepsOpen)
+      return false
+    }
+    if (changedSinceCheck()) {
+      hooks.refused()
+      return false
+    }
+    const exited = waitForExits()
+    hooks.closing()
+    await callRuntimeRpc(
+      target,
+      'terminal.close',
+      { terminal: terminals[0].handle },
+      { signal, skipCompatibilityCheck: true }
+    )
+    await exited
+    return true
+  }
   return await new Promise<boolean>((resolve, reject) => {
     let started = false
     const cancel = () => {
@@ -102,28 +200,15 @@ export async function closeCliChatResumeTerminal(
       // The chat opens in this worktree, so emptying it must not leave it.
       preserveWorktreeSelection: true,
       onCancel: cancel,
+      // A tab already gone is reported closed without asking beforeClose or onCancel; nothing else settles this.
+      onClosed: () => {
+        if (!started) {
+          hooks.refused()
+          cancel()
+        }
+      },
       beforeClose: () => {
-        const current = useAppStore.getState()
-        const currentPtyIds = collectTabPtyIds(current, source.tabId)
-        if (
-          started ||
-          signal.aborted ||
-          !isCurrent() ||
-          currentPtyIds.length !== ptyIds.length ||
-          currentPtyIds.some((id) => !ptyIds.includes(id)) ||
-          originals.some((original) => {
-            if (!original) {
-              return true
-            }
-            const next = captureTerminalSurfaceIdentity(
-              current,
-              source.workspaceId,
-              source.tabId,
-              original.leafId
-            )
-            return !next || !isRetainedTerminalSurfaceIdentity(original, next)
-          })
-        ) {
+        if (started || changedSinceCheck()) {
           if (!started) {
             hooks.refused()
           }
@@ -131,39 +216,9 @@ export async function closeCliChatResumeTerminal(
         }
         started = true
         signal.removeEventListener('abort', cancel)
-        // Skip the already-checked compatibility await so every handle's wait is sent before close.
-        const exited = Promise.all(
-          terminals.map((terminal) =>
-            callRuntimeRpc<{ wait: RuntimeTerminalWait }>(
-              target,
-              'terminal.wait',
-              {
-                terminal: terminal.handle,
-                for: 'exit',
-                timeoutMs: 15_000
-              },
-              { signal, timeoutMs: 16_000, skipCompatibilityCheck: true }
-            )
-          )
-        )
+        const exited = waitForExits()
         hooks.closing()
-        void exited
-          .then((results) => {
-            if (
-              results.some(
-                ({ wait }) =>
-                  !wait.satisfied ||
-                  wait.status !== 'exited' ||
-                  ((wait.exitCode === null || wait.exitCode < 0) &&
-                    wait.exitCause?.kind !== 'operator_close' &&
-                    wait.exitCause?.kind !== 'signaled')
-              )
-            ) {
-              throw new Error('terminal exit unproven')
-            }
-            resolve(true)
-          })
-          .catch(reject)
+        void exited.then(() => resolve(true)).catch(reject)
         return true
       }
     })

@@ -14,13 +14,15 @@ export const BoardAssetCard = memo(function BoardAssetCard({
   card,
   zoom,
   highlighted,
-  onCommitCard
+  onCommitCard,
+  onStartLink
 }: {
   asset: CollectedAsset
   card: BoardCardGeometry
   zoom: number
   highlighted: boolean
   onCommitCard: (key: string, geometry: BoardCardGeometry, change: BoardCardChange) => void
+  onStartLink?: (key: string, event: React.PointerEvent) => void
 }): React.JSX.Element {
   const removeCard = useDuduAdeStore((s) => s.removeCard)
   const setPreviewAsset = useDuduAdeStore((s) => s.setPreviewAsset)
@@ -30,8 +32,10 @@ export const BoardAssetCard = memo(function BoardAssetCard({
       geometry={card}
       zoom={zoom}
       highlighted={highlighted}
+      overlay
       onCommit={(next, change) => onCommitCard(assetCardKey(asset.id), next, change)}
       onRemove={() => removeCard(assetCardKey(asset.id))}
+      onStartLink={onStartLink ? (event) => onStartLink(assetCardKey(asset.id), event) : undefined}
       icon={
         <span className="shrink-0 rounded-full bg-muted px-1.5 py-px text-3xs text-muted-foreground">
           {assetKindLabel(asset.kind)}
@@ -41,24 +45,24 @@ export const BoardAssetCard = memo(function BoardAssetCard({
       subtitle={sourceLabel ?? undefined}
       actions={
         <>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={DUDU_ADE_COPY.previewLarge}
-          title={DUDU_ADE_COPY.previewLarge}
-          onClick={() => setPreviewAsset(asset.id)}
-        >
-          <Maximize2 />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={DUDU_ADE_COPY.open}
-          title={DUDU_ADE_COPY.open}
-          onClick={() => openCollectedAsset(asset)}
-        >
-          <ExternalLink />
-        </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={DUDU_ADE_COPY.previewLarge}
+            title={DUDU_ADE_COPY.previewLarge}
+            onClick={() => setPreviewAsset(asset.id)}
+          >
+            <Maximize2 />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={DUDU_ADE_COPY.open}
+            title={DUDU_ADE_COPY.open}
+            onClick={() => openCollectedAsset(asset)}
+          >
+            <ExternalLink />
+          </Button>
         </>
       }
     >

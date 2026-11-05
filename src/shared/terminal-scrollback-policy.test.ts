@@ -9,9 +9,9 @@ import {
 
 describe('terminal scrollback policy', () => {
   it('normalizes persisted desktop rows without string coercion', () => {
-    expect(normalizeDesktopTerminalScrollbackRows(undefined)).toBe(5_000)
-    expect(normalizeDesktopTerminalScrollbackRows('25000')).toBe(5_000)
-    expect(normalizeDesktopTerminalScrollbackRows(Number.NaN)).toBe(5_000)
+    expect(normalizeDesktopTerminalScrollbackRows(undefined)).toBe(20_000)
+    expect(normalizeDesktopTerminalScrollbackRows('25000')).toBe(20_000)
+    expect(normalizeDesktopTerminalScrollbackRows(Number.NaN)).toBe(20_000)
     expect(normalizeDesktopTerminalScrollbackRows(500.9)).toBe(1_000)
     expect(normalizeDesktopTerminalScrollbackRows(25_000.9)).toBe(25_000)
     expect(normalizeDesktopTerminalScrollbackRows(100_000)).toBe(50_000)
@@ -28,9 +28,9 @@ describe('terminal scrollback policy', () => {
 
   it('scales the output backlog cap with scrollback rows above a 2 MB floor', () => {
     // Large scrollback raises the cap so backlog drops do not discard history the setting would retain.
-    expect(terminalOutputBacklogCapChars(undefined)).toBe(TERMINAL_OUTPUT_BACKLOG_MIN_CAP_CHARS)
+    expect(terminalOutputBacklogCapChars(undefined)).toBe(2_400_000)
     expect(terminalOutputBacklogCapChars(5_000)).toBe(TERMINAL_OUTPUT_BACKLOG_MIN_CAP_CHARS)
-    expect(terminalOutputBacklogCapChars('garbage')).toBe(TERMINAL_OUTPUT_BACKLOG_MIN_CAP_CHARS)
+    expect(terminalOutputBacklogCapChars('garbage')).toBe(2_400_000)
     expect(terminalOutputBacklogCapChars(25_000)).toBe(3_000_000)
     expect(terminalOutputBacklogCapChars(50_000)).toBe(6_000_000)
     // Values beyond the settings max clamp like the setting itself does.
@@ -38,8 +38,8 @@ describe('terminal scrollback policy', () => {
   })
 
   it('migrates legacy decimal MB buckets by intent, not byte-to-row math', () => {
-    expect(legacyTerminalScrollbackBytesToRows(undefined)).toBe(5_000)
-    expect(legacyTerminalScrollbackBytesToRows(0)).toBe(5_000)
+    expect(legacyTerminalScrollbackBytesToRows(undefined)).toBe(20_000)
+    expect(legacyTerminalScrollbackBytesToRows(0)).toBe(20_000)
     expect(legacyTerminalScrollbackBytesToRows(1_000_000)).toBe(1_000)
     expect(legacyTerminalScrollbackBytesToRows(10_000_000)).toBe(5_000)
     expect(legacyTerminalScrollbackBytesToRows(25_000_000)).toBe(10_000)

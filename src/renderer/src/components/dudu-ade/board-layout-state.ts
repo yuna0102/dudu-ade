@@ -1,6 +1,18 @@
+import type { BoardAssetPanel } from './board-asset-panels'
+
 export type BoardViewport = { x: number; y: number; zoom: number }
 
-export type BoardCardGeometry = { x: number; y: number; w: number; h: number; collapsed?: boolean }
+export type BoardCardGeometry = {
+  x: number
+  y: number
+  w: number
+  h: number
+  collapsed?: boolean
+  /** The user resized this terminal card, so its PTY follows the card instead of being scaled. */
+  fitPty?: boolean
+  /** Auto layout never moves this card; others go around it. */
+  pinned?: boolean
+}
 
 export type BoardRect = { x: number; y: number; w: number; h: number }
 
@@ -11,9 +23,19 @@ export type BoardCategory = {
   collapsed?: boolean
   /** Frame position while the category has no cards. */
   anchor: { x: number; y: number }
+  /** An area the user drew or resized; the frame stays this big and only grows to wrap its cards. */
+  rect?: BoardRect
 }
 
-export type BoardNoteKind = 'sticky' | 'text' | 'checklist' | 'kanban' | 'web' | 'git'
+export type BoardNoteKind =
+  | 'sticky'
+  | 'text'
+  | 'checklist'
+  | 'kanban'
+  | 'web'
+  | 'git'
+  | 'artifact'
+  | 'markdown'
 
 export type BoardNoteItem = { id: string; text: string; done?: boolean; column?: number }
 
@@ -24,6 +46,26 @@ export type BoardNote = {
   items?: BoardNoteItem[]
   url?: string
   worktreeId?: string
+  /** artifact: what it is called, and a local page to preview beside or instead of the link. */
+  title?: string
+  localHtml?: string
+  /** markdown: the file the card reads and saves. */
+  filePath?: string
+}
+
+/** A user-drawn arrow between two cards (e.g. planning to dev to QA). */
+export type BoardLink = {
+  id: string
+  from: string
+  to: string
+  label?: string
+  /** How the two windows work together, in plain words; the windows read it and act on it. */
+  rule?: string
+  twoWay?: boolean
+  /** on-finish: remind the sending window of the rule whenever it finishes work. */
+  trigger?: 'manual' | 'on-finish'
+  /** What the windows were last told; differs from the current rule until applied again. */
+  appliedFingerprint?: string
 }
 
 export type BoardLayout = {
@@ -40,6 +82,11 @@ export type BoardLayout = {
   /** Absent key: not classified yet (auto). null: the user took it out of every category. */
   categoryOf: Record<string, string | null>
   notes: Record<string, BoardNote>
+  links: BoardLink[]
+  /** false turns off pushing cards apart on this board; absent means on. */
+  autoPush?: boolean
+  /** Per card: the asset panel's collapsed state and categories. */
+  assetPanels: Record<string, BoardAssetPanel>
   /** Lay everything out by category once the first terminals arrive. */
   arrangePending?: boolean
 }
@@ -61,15 +108,7 @@ export const GROUP_GAP = 64
 export const EMPTY_FRAME_SIZE = { w: 360, h: 160 }
 const GRID_WRAP_WIDTH = 4200
 
-export const CATEGORY_COLORS = [
-  '#6E48E5',
-  '#2F80ED',
-  '#12A594',
-  '#E5A000',
-  '#E5484D',
-  '#D6409F',
-  '#8E8C99'
-] as const
+export const CATEGORY_COLORS = ['#6E48E5', '#8B6CF0', '#A78BFA', '#5B3CC4', '#8E8C99'] as const
 
 export const ASSET_KEY_PREFIX = 'asset:'
 export const NOTE_KEY_PREFIX = 'note:'
@@ -97,6 +136,8 @@ export function emptyBoardLayout(name = '메인 보드', autoAddTerminals = true
     categories: [],
     categoryOf: {},
     notes: {},
+    links: [],
+    assetPanels: {},
     arrangePending: autoAddTerminals
   }
 }
@@ -169,18 +210,29 @@ export function boundsOf(cards: readonly BoardCardGeometry[]): BoardRect | null 
 
 /** A category frame wraps its cards (plus label row); empty categories sit at their anchor. */
 export function categoryFrameRect(
-  category: Pick<BoardCategory, 'anchor'>,
+  category: Pick<BoardCategory, 'anchor' | 'rect'>,
   members: readonly BoardCardGeometry[]
 ): BoardRect {
   const bounds = boundsOf(members)
   if (!bounds) {
-    return { ...category.anchor, ...EMPTY_FRAME_SIZE }
+    return category.rect ?? { ...category.anchor, ...EMPTY_FRAME_SIZE }
   }
-  return {
+  const wrap = {
     x: bounds.x - FRAME_PAD,
     y: bounds.y - FRAME_PAD - FRAME_LABEL,
     w: bounds.w + FRAME_PAD * 2,
     h: bounds.h + FRAME_PAD * 2 + FRAME_LABEL
+  }
+  if (!category.rect) {
+    return wrap
+  }
+  const x = Math.min(wrap.x, category.rect.x)
+  const y = Math.min(wrap.y, category.rect.y)
+  return {
+    x,
+    y,
+    w: Math.max(wrap.x + wrap.w, category.rect.x + category.rect.w) - x,
+    h: Math.max(wrap.y + wrap.h, category.rect.y + category.rect.h) - y
   }
 }
 
@@ -192,7 +244,10 @@ export function hitTestFrames(
   let best: { id: string; area: number } | null = null
   for (const { id, rect } of frames) {
     const inside =
-      point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h
+      point.x >= rect.x &&
+      point.x <= rect.x + rect.w &&
+      point.y >= rect.y &&
+      point.y <= rect.y + rect.h
     const area = rect.w * rect.h
     if (inside && (!best || area < best.area)) {
       best = { id, area }
@@ -230,7 +285,10 @@ export function arrangeGroups(
   let rowHeight = 0
   for (const group of groups) {
     const columns = groupColumns(group.keys.length, preset)
-    const cellW = Math.max(EMPTY_FRAME_SIZE.w - FRAME_PAD * 2, ...group.keys.map((key) => sizes[key]?.w ?? 0))
+    const cellW = Math.max(
+      EMPTY_FRAME_SIZE.w - FRAME_PAD * 2,
+      ...group.keys.map((key) => sizes[key]?.w ?? 0)
+    )
     const placed: Record<string, BoardCardGeometry> = {}
     let innerH = 0
     for (let rowStart = 0; rowStart < group.keys.length; rowStart += columns) {

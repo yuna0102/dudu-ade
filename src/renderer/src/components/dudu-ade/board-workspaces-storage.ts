@@ -62,13 +62,27 @@ export function migrateV1Board(value: unknown): BoardWorkspaces | null {
 
 /** Saved boards, else the v1 board migrated (its key stays, so an older build still reads it), else a fresh board. */
 export function loadBoardWorkspaces(): BoardWorkspaces {
-  const saved = readPersistedJson<BoardWorkspaces | null>(BOARDS_STORAGE_KEY, null, isBoardWorkspaces)
+  const saved = readPersistedJson<BoardWorkspaces | null>(
+    BOARDS_STORAGE_KEY,
+    null,
+    isBoardWorkspaces
+  )
   if (saved) {
-    return saved.boards.some((board) => board.id === saved.activeId)
-      ? saved
-      : { ...saved, activeId: saved.boards[0].id }
+    // Boards saved before links and asset panels existed have no such fields.
+    const boards = saved.boards.map((board) => ({
+      ...board,
+      links: Array.isArray(board.links) ? board.links : [],
+      assetPanels:
+        board.assetPanels && typeof board.assetPanels === 'object' ? board.assetPanels : {}
+    }))
+    return {
+      activeId: boards.some((board) => board.id === saved.activeId) ? saved.activeId : boards[0].id,
+      boards
+    }
   }
-  const migrated = migrateV1Board(readPersistedJson<unknown>(BOARD_V1_STORAGE_KEY, null, () => true))
+  const migrated = migrateV1Board(
+    readPersistedJson<unknown>(BOARD_V1_STORAGE_KEY, null, () => true)
+  )
   if (migrated) {
     return migrated
   }

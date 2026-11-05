@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import type { GlobalSettings, OrcaWorkspaceLayout } from '../../../shared/global-settings-types'
 import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
 import {
+  DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
   legacyTerminalScrollbackBytesToRows,
   normalizeDesktopTerminalScrollbackRows
 } from '../../../shared/terminal-scrollback-policy'
@@ -52,6 +53,7 @@ export function buildWorkspaceDirHistoryForUpdate(
 
 export type LegacyTerminalScrollbackSettings = {
   terminalScrollbackRows?: unknown
+  terminalScrollbackDefaultRaised?: unknown
   terminalScrollbackBytes?: unknown
 }
 
@@ -132,6 +134,8 @@ export function savedChatUiWithTerminalDefaultView(settings: unknown): boolean {
   )
 }
 
+const OLD_DEFAULT_SCROLLBACK_ROWS = 5_000
+
 export function migrateTerminalScrollbackRows(settings: unknown): {
   rows: number
   needsSave: boolean
@@ -139,13 +143,20 @@ export function migrateTerminalScrollbackRows(settings: unknown): {
   const legacySettings = readLegacyTerminalScrollbackSettings(settings)
   const hasRows = Object.hasOwn(legacySettings, 'terminalScrollbackRows')
   const hasLegacyBytes = Object.hasOwn(legacySettings, 'terminalScrollbackBytes')
-  const rows = hasRows
+  const stored = hasRows
     ? normalizeDesktopTerminalScrollbackRows(legacySettings.terminalScrollbackRows)
     : legacyTerminalScrollbackBytesToRows(legacySettings.terminalScrollbackBytes)
+  // Once only: 5000 was the old default frozen into saved settings. A later pick of 5000 is the user's and stays.
+  const raised = legacySettings.terminalScrollbackDefaultRaised === true
+  const rows =
+    !raised && stored === OLD_DEFAULT_SCROLLBACK_ROWS
+      ? DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
+      : stored
 
   return {
     rows,
-    needsSave: !hasRows || hasLegacyBytes || legacySettings.terminalScrollbackRows !== rows
+    needsSave:
+      !raised || !hasRows || hasLegacyBytes || legacySettings.terminalScrollbackRows !== rows
   }
 }
 

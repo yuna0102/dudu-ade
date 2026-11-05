@@ -18,7 +18,7 @@ import {
   type NativeChatTabSession
 } from '../tab-bar/tab-session-history-switch'
 
-function createExecutionHostSelector(
+export function createExecutionHostSelector(
   tabId: string,
   worktreeId: string,
   sessionId: string,

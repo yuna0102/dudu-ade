@@ -1,9 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, LayoutGrid, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
 import { cn } from '@/lib/utils'
-import { CATEGORY_COLORS, FRAME_LABEL, type BoardCategory, type BoardRect } from './board-layout-state'
+import {
+  CATEGORY_COLORS,
+  FRAME_LABEL,
+  type BoardCategory,
+  type BoardRect
+} from './board-layout-state'
 import { BUCKET_LABELS, type BoardAgentBucket } from './board-agent-labels'
+import { resizeAreaRect, type AreaEdges } from './board-areas'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 
 export type CategorySummary = {
@@ -11,6 +18,53 @@ export type CategorySummary = {
   buckets: Record<BoardAgentBucket, number>
   models: string
 }
+
+const RESIZE_HANDLES: {
+  edges: AreaEdges
+  cursor: string
+  place: (edge: number) => React.CSSProperties
+}[] = [
+  {
+    edges: { n: true },
+    cursor: 'ns-resize',
+    place: (e) => ({ top: -e / 2, left: e, right: e, height: e })
+  },
+  {
+    edges: { s: true },
+    cursor: 'ns-resize',
+    place: (e) => ({ bottom: -e / 2, left: e, right: e, height: e })
+  },
+  {
+    edges: { w: true },
+    cursor: 'ew-resize',
+    place: (e) => ({ left: -e / 2, top: e, bottom: e, width: e })
+  },
+  {
+    edges: { e: true },
+    cursor: 'ew-resize',
+    place: (e) => ({ right: -e / 2, top: e, bottom: e, width: e })
+  },
+  {
+    edges: { n: true, w: true },
+    cursor: 'nwse-resize',
+    place: (e) => ({ top: -e / 2, left: -e / 2, width: e * 1.5, height: e * 1.5 })
+  },
+  {
+    edges: { n: true, e: true },
+    cursor: 'nesw-resize',
+    place: (e) => ({ top: -e / 2, right: -e / 2, width: e * 1.5, height: e * 1.5 })
+  },
+  {
+    edges: { s: true, w: true },
+    cursor: 'nesw-resize',
+    place: (e) => ({ bottom: -e / 2, left: -e / 2, width: e * 1.5, height: e * 1.5 })
+  },
+  {
+    edges: { s: true, e: true },
+    cursor: 'nwse-resize',
+    place: (e) => ({ bottom: -e / 2, right: -e / 2, width: e * 1.5, height: e * 1.5 })
+  }
+]
 
 /** Named, colored area behind a category's cards; its label row drags, renames, sorts and folds the group. */
 export function BoardCategoryFrame({
@@ -23,7 +77,12 @@ export function BoardCategoryFrame({
   onColor,
   onToggleCollapse,
   onArrange,
-  onDelete
+  onDelete,
+  memberRect,
+  selected,
+  autoEdit,
+  onSelect,
+  onResize
 }: {
   category: BoardCategory
   rect: BoardRect
@@ -35,8 +94,56 @@ export function BoardCategoryFrame({
   onToggleCollapse: () => void
   onArrange: () => void
   onDelete: () => void
+  /** The smallest frame that still wraps its cards; null when empty. */
+  memberRect: BoardRect | null
+  selected: boolean
+  /** A just-drawn area asks for its name right away. */
+  autoEdit: boolean
+  onSelect: () => void
+  onResize: (rect: BoardRect) => void
 }): React.JSX.Element {
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(autoEdit)
+  const [draft, setDraft] = useState<BoardRect | null>(null)
+  useEffect(() => {
+    if (autoEdit) {
+      setEditing(true)
+    }
+  }, [autoEdit])
+  const shown = draft ?? rect
+  const edge = Math.max(8, 8 / zoom)
+  const startResize =
+    (edges: AreaEdges) =>
+    (event: React.PointerEvent<HTMLDivElement>): void => {
+      if (event.button !== 0) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      const target = event.currentTarget
+      target.setPointerCapture(event.pointerId)
+      const origin = { x: event.clientX, y: event.clientY }
+      let latest = rect
+      const onMove = (move: PointerEvent): void => {
+        latest = resizeAreaRect(
+          rect,
+          edges,
+          (move.clientX - origin.x) / zoom,
+          (move.clientY - origin.y) / zoom,
+          memberRect
+        )
+        setDraft(latest)
+      }
+      const onUp = (): void => {
+        target.removeEventListener('pointermove', onMove)
+        target.removeEventListener('pointerup', onUp)
+        target.removeEventListener('pointercancel', onUp)
+        setDraft(null)
+        onResize(latest)
+      }
+      target.addEventListener('pointermove', onMove)
+      target.addEventListener('pointerup', onUp)
+      target.addEventListener('pointercancel', onUp)
+    }
   const collapsed = category.collapsed === true
 
   const startDrag = (event: React.PointerEvent<HTMLDivElement>): void => {
@@ -45,6 +152,7 @@ export function BoardCategoryFrame({
     }
     event.preventDefault()
     event.stopPropagation()
+    onSelect()
     const target = event.currentTarget
     target.setPointerCapture(event.pointerId)
     let last = { x: event.clientX, y: event.clientY }
@@ -67,23 +175,27 @@ export function BoardCategoryFrame({
   }
 
   const nextColor = (): string =>
-    CATEGORY_COLORS[(CATEGORY_COLORS.indexOf(category.color as (typeof CATEGORY_COLORS)[number]) + 1) % CATEGORY_COLORS.length]
+    CATEGORY_COLORS[
+      (CATEGORY_COLORS.indexOf(category.color as (typeof CATEGORY_COLORS)[number]) + 1) %
+        CATEGORY_COLORS.length
+    ]
 
   return (
     <div
       data-board-frame={category.id}
       className="absolute rounded-xl border-2"
       style={{
-        left: rect.x,
-        top: rect.y,
-        width: rect.w,
-        height: collapsed ? FRAME_LABEL : rect.h,
-        borderColor: `${category.color}66`,
+        left: shown.x,
+        top: shown.y,
+        width: shown.w,
+        height: collapsed ? FRAME_LABEL : shown.h,
+        borderColor: selected ? category.color : `${category.color}66`,
         background: collapsed ? `${category.color}22` : `${category.color}0d`
       }}
     >
       <div
         data-board-card
+        data-board-frame-label
         className="flex cursor-grab items-center gap-1.5 px-2 active:cursor-grabbing"
         style={{ height: FRAME_LABEL - 4 }}
         onPointerDown={startDrag}
@@ -114,7 +226,7 @@ export function BoardCategoryFrame({
             defaultValue={category.name}
             onPointerDown={(event) => event.stopPropagation()}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+              if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {
                 event.currentTarget.blur()
               } else if (event.key === 'Escape') {
                 setEditing(false)
@@ -151,11 +263,26 @@ export function BoardCategoryFrame({
           {summary.models ? <span className="truncate">{summary.models}</span> : null}
         </div>
         <div className="flex-1" />
-        <div className={cn('flex shrink-0 items-center')} onPointerDown={(event) => event.stopPropagation()}>
-          <Button variant="ghost" size="icon-xs" aria-label={DUDU_ADE_COPY.arrangeCategory} title={DUDU_ADE_COPY.arrangeCategory} onClick={onArrange}>
+        <div
+          className={cn('flex shrink-0 items-center')}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={DUDU_ADE_COPY.arrangeCategory}
+            title={DUDU_ADE_COPY.arrangeCategory}
+            onClick={onArrange}
+          >
             <LayoutGrid />
           </Button>
-          <Button variant="ghost" size="icon-xs" aria-label={DUDU_ADE_COPY.deleteCategory} title={DUDU_ADE_COPY.deleteCategory} onClick={onDelete}>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={DUDU_ADE_COPY.deleteCategory}
+            title={DUDU_ADE_COPY.deleteCategory}
+            onClick={onDelete}
+          >
             <X />
           </Button>
         </div>
@@ -163,6 +290,18 @@ export function BoardCategoryFrame({
       {summary.count === 0 && !collapsed ? (
         <div className="px-4 text-xs text-muted-foreground">{DUDU_ADE_COPY.emptyCategory}</div>
       ) : null}
+      {collapsed
+        ? null
+        : RESIZE_HANDLES.map(({ edges, cursor, place }) => (
+            <div
+              key={cursor + JSON.stringify(edges)}
+              data-board-card
+              aria-hidden
+              className="absolute"
+              style={{ ...place(edge), cursor }}
+              onPointerDown={startResize(edges)}
+            />
+          ))}
     </div>
   )
 }

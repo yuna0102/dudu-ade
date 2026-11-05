@@ -5,6 +5,8 @@ import { planTerminalPasteWithYield } from '@/components/terminal-pane/terminal-
 import { resolveTerminalPasteRuntime } from '@/components/terminal-pane/terminal-paste-runtime'
 import { TERMINAL_PASTE_MAX_BYTES } from '@/components/terminal-pane/terminal-paste-limits'
 import { pasteTerminalText } from '@/components/terminal-pane/terminal-bracketed-paste'
+import { isClipboardTextTooLargeError } from '../../../../shared/clipboard-text'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { DashboardCardTerminalInput } from '../../../../shared/dashboard-snapshot'
 
 export type PreviewTerminalPasteSource = 'keyboard' | 'app-menu' | 'right-click'
@@ -21,11 +23,23 @@ export function createPreviewClipboardPaster(deps: {
   isDisposed: () => boolean
 }): (activeElementAtDispatch: Element | null, source: PreviewTerminalPasteSource) => Promise<void> {
   return async (activeElementAtDispatch, source) => {
-    let text: string
+    let text = ''
     try {
       text = await window.api.ui.readClipboardText({ maxBytes: TERMINAL_PASTE_MAX_BYTES })
-    } catch {
-      return
+    } catch (error) {
+      if (isClipboardTextTooLargeError(error)) {
+        return
+      }
+      // Image-only clipboards can reject text reads; still try the screenshot path.
+    }
+    // Same as a real pane: an image becomes a temp file path. Remote previews have no local file to name.
+    const isImagePath = !text && !isRemoteRuntimePtyId(deps.ptyId)
+    if (isImagePath) {
+      try {
+        text = (await window.api.ui.saveClipboardImageAsTempFile()) ?? ''
+      } catch {
+        return
+      }
     }
     const pasteTerminal = deps.getTerminal()
     if (!pasteTerminal || !text) {
@@ -57,7 +71,12 @@ export function createPreviewClipboardPaster(deps: {
       terminalBracketedPasteMode: pasteTerminal.modes.bracketedPasteMode
     })
     await executeTerminalPastePlan(plan, {
-      pasteText: (text, options) => pasteTerminalText(pasteTerminal, text, options),
+      pasteText: (text, options) =>
+        pasteTerminalText(
+          pasteTerminal,
+          text,
+          isImagePath ? { ...options, forceBracketedPaste: true } : options
+        ),
       writePty: (data) => deps.writeInput(data),
       isTargetCurrent: targetIsCurrent,
       // Why: if focus changes mid-bracketed paste, the closing marker must still reach the live PTY.

@@ -1,3 +1,4 @@
+import { DUDU_ARTIFACT_CUSTOM_SCHEME } from '../dudu-ade/artifact-page-protocol'
 import { BROWSER_EXTENSION_API_CUSTOM_SCHEME } from '../browser/extensions/browser-extension-api-scheme'
 import { JIRA_IMAGE_CUSTOM_SCHEME } from '../jira/attachments/image-protocol'
 import { MEDIA_PREVIEW_CUSTOM_SCHEME } from '../media/media-preview-protocol'
@@ -10,5 +11,6 @@ export const PRIVILEGED_CUSTOM_SCHEMES: Electron.CustomScheme[] = [
   JIRA_IMAGE_CUSTOM_SCHEME,
   BROWSER_EXTENSION_API_CUSTOM_SCHEME,
   PLUGIN_IMAGE_CUSTOM_SCHEME,
-  PLUGIN_FRAME_CUSTOM_SCHEME
+  PLUGIN_FRAME_CUSTOM_SCHEME,
+  DUDU_ARTIFACT_CUSTOM_SCHEME
 ]
