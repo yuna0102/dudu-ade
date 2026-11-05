@@ -72,6 +72,18 @@ export function isBoardChatKey(key: string): boolean {
 }
 
 /** Moves a card's place, category, hidden flag and links to a new key (a terminal continued as a chat). */
+function movedEntry<T>(
+  record: Record<string, T> | undefined,
+  from: string,
+  to: string
+): Record<string, T> | undefined {
+  if (!record || !(from in record)) {
+    return record
+  }
+  const { [from]: value, ...rest } = record
+  return { ...rest, [to]: value }
+}
+
 export function rekeyBoardCard(board: BoardLayout, from: string, to: string): BoardLayout {
   if (from === to || !(from in board.cards)) {
     return board
@@ -88,6 +100,8 @@ export function rekeyBoardCard(board: BoardLayout, from: string, to: string): Bo
     categoryOf: from in board.categoryOf ? { ...categoryOf, [to]: category } : categoryOf,
     hiddenKeys: board.hiddenKeys.map(swap),
     links: board.links.map((link) => ({ ...link, from: swap(link.from), to: swap(link.to) })),
-    assetPanels: { ...assetPanels, [to]: moved }
+    assetPanels: { ...assetPanels, [to]: moved },
+    ...(board.names ? { names: movedEntry(board.names, from, to) } : {}),
+    ...(board.seenAt ? { seenAt: movedEntry(board.seenAt, from, to) } : {})
   }
 }

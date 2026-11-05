@@ -6,6 +6,7 @@ import { ipcMain } from 'electron'
 import type { TerminalAgentModel } from '../../shared/dudu-ade-terminal-models'
 import { recentTerminalHandoffs, recordTerminalHandoff } from './terminal-handoffs'
 import { registerBoardMarkdownHandlers } from './board-markdown'
+import { registerBoardRestoreHandler } from './board-restore'
 import { registerTranscriptAssetHandlers } from './transcript-assets'
 import { registerArtifactPageHandlers } from './artifact-page-protocol'
 
@@ -176,6 +177,7 @@ export async function readTerminalAgentModels(): Promise<Record<string, Terminal
 
 export function registerDuduAdeHandlers(getProjectRoots: () => string[] = () => []): void {
   registerBoardMarkdownHandlers(getProjectRoots)
+  registerBoardRestoreHandler()
   registerTranscriptAssetHandlers(readClaudePanes)
   registerArtifactPageHandlers()
   ipcMain.handle('duduAde:terminalAgentModels', () => readTerminalAgentModels())

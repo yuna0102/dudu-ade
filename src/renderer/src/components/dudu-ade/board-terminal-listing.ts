@@ -15,6 +15,8 @@ export type BoardTerminal = {
   handle: string
   ptyId: string | null
   title: string | null
+  /** The window's own name (set by the user or the desk), without the process title fallback. */
+  paneTitle: string | null
   worktreeId: string
   worktreePath: string
   branch: string
@@ -38,6 +40,7 @@ export function toBoardTerminal(summary: RuntimeTerminalSummary): BoardTerminal 
     handle: summary.handle,
     ptyId: summary.ptyId,
     title: summary.paneTitle || summary.title,
+    paneTitle: summary.paneTitle || null,
     worktreeId: summary.worktreeId,
     worktreePath: summary.worktreePath,
     branch: summary.branch,

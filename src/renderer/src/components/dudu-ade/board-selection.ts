@@ -83,7 +83,7 @@ export function moveSelection(
     cards: Object.fromEntries(
       selectedCardKeys(selected, base.cards, base.categoryOf).map((key) => [
         key,
-        { ...base.cards[key], x: base.cards[key].x + dx, y: base.cards[key].y + dy }
+        { ...base.cards[key], x: base.cards[key].x + dx, y: base.cards[key].y + dy, placed: true }
       ])
     ),
     categories: base.categories.map((category) =>
@@ -142,7 +142,7 @@ export function alignCards(
     const axis = mode === 'left' ? 'x' : 'y'
     const edge = Math.min(...members.map((key) => cards[key][axis]))
     for (const key of members) {
-      result[key] = { ...cards[key], [axis]: edge }
+      result[key] = { ...cards[key], [axis]: edge, placed: true }
     }
     return result
   }
@@ -155,7 +155,7 @@ export function alignCards(
   const gap = (span - ordered.reduce((sum, key) => sum + size(key), 0)) / (ordered.length - 1)
   let cursor = first
   for (const key of ordered) {
-    result[key] = { ...cards[key], [axis]: cursor }
+    result[key] = { ...cards[key], [axis]: cursor, placed: true }
     cursor += size(key) + gap
   }
   return result

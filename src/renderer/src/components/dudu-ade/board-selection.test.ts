@@ -60,13 +60,17 @@ describe('moving together', () => {
 
   it('shifts every selected card by the same distance and leaves the rest', () => {
     const moved = moveSelection(base, new Set(['a', 'b']), 10, -5)
-    expect(moved.cards).toEqual({ a: card(10, -5), b: card(210, -5) })
+    // A move is the user's own placement, so it is marked for restoring to leave alone.
+    expect(moved.cards).toEqual({
+      a: { ...card(10, -5), placed: true },
+      b: { ...card(210, -5), placed: true }
+    })
     expect(moved.categories).toEqual(base.categories)
   })
 
   it('takes a selected area, its rect and its cards along', () => {
     const moved = moveSelection(base, new Set([areaSelectionKey('x')]), 10, 20)
-    expect(moved.cards).toEqual({ inArea: card(60, 70) })
+    expect(moved.cards).toEqual({ inArea: { ...card(60, 70), placed: true } })
     expect(moved.categories[0].rect).toEqual(card(10, 20, 500, 500))
     expect(moved.categories[0].anchor).toEqual({ x: 10, y: 20 })
     expect(moved.categories[1]).toEqual(base.categories[1])

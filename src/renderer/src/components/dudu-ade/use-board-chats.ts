@@ -79,6 +79,8 @@ export function useBoardChats(): {
   chats: BoardTerminal[]
   meta: Map<string, BoardTerminalMeta>
   models: Record<string, TerminalAgentModel>
+  /** Chat card key to the CLI conversation id it continues, once the host reports it. */
+  providerIds: Record<string, string>
 } {
   const encoded = useAppStore((s) => JSON.stringify(chatTabRows(s.unifiedTabsByWorktree)))
   const feed = useMemo(() => getStructuredAgentSessionStatusFeed(LOCAL_TARGET), [])
@@ -92,6 +94,7 @@ export function useBoardChats(): {
         handle: row.tabId,
         ptyId: null,
         title: row.title,
+        paneTitle: null,
         worktreeId: row.worktreeId,
         worktreePath: '',
         branch: '',
@@ -106,6 +109,7 @@ export function useBoardChats(): {
   return useMemo(() => {
     const meta = new Map<string, BoardTerminalMeta>()
     const models: Record<string, TerminalAgentModel> = {}
+    const providerIds: Record<string, string> = {}
     chats.forEach((chat, index) => {
       const summary = snapshot.get(chat.chat!.sessionId)
       meta.set(chat.key, {
@@ -113,10 +117,13 @@ export function useBoardChats(): {
         tabName: rows[index].named,
         tabFound: true
       })
+      if (summary?.providerSession?.id) {
+        providerIds[chat.key] = summary.providerSession.id
+      }
       if (summary?.model) {
         models[paneKeyOf(chat)] = { model: summary.model, effort: null }
       }
     })
-    return { chats, meta, models }
+    return { chats, meta, models, providerIds }
   }, [chats, rows, snapshot])
 }

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the board view wires its hooks and cards in one place. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -37,6 +38,8 @@ import {
   useBoardTerminals
 } from './use-board-terminals'
 import { useBoardChats } from './use-board-chats'
+import { useBoardIdentity } from './use-board-identity'
+import { useBoardLayoutFiles } from './use-board-layout-files'
 import { useBoardLinks } from './use-board-links'
 import { visibleBoardRect } from './board-terminal-focus'
 import { useBoardAssetDrop } from './use-board-asset-drop'
@@ -83,6 +86,12 @@ export function InfiniteBoard(): React.JSX.Element {
     [ptyModels, boardChats.models]
   )
   const flows = useBoardHandoffFlows(terminals)
+  const { identities } = useBoardIdentity({
+    terminals,
+    meta,
+    providerIds: boardChats.providerIds,
+    loaded
+  })
   const [workspaceFilter, setWorkspaceFilter] = useState(ALL_WORKSPACES)
   const [highlightKey, setHighlightKey] = useState<string | null>(null)
   const [screen, setScreen] = useState({ width: 0, height: 0 })
@@ -199,7 +208,11 @@ export function InfiniteBoard(): React.JSX.Element {
   /** Moving a card's title bar into a frame files it there; dropping it outside every frame unfiles it. */
   const commitCard = useCallback(
     (key: string, geometry: BoardCardGeometry, change: BoardCardChange): void => {
-      setCard(key, geometry)
+      // A drag or resize is the user's own placement, which restoring must not overwrite.
+      setCard(
+        key,
+        change === 'move' || change === 'resize' ? { ...geometry, placed: true } : geometry
+      )
       if (change !== 'move') {
         return
       }
@@ -242,6 +255,11 @@ export function InfiniteBoard(): React.JSX.Element {
   stopFocusAnimationRef.current = stopFocusAnimation
   const { applyLink } = useBoardLinkRules({ board, terminalsByKey, meta })
   const autoLayout = useBoardAutoLayout({ board, liveKeys, collapsedKeys, terminalKeySet, assets })
+  const layoutFiles = useBoardLayoutFiles({
+    identities,
+    providerIds: boardChats.providerIds,
+    rememberLayout: autoLayout.rememberLayout
+  })
   const tools = useBoardTools({
     board,
     visibleKeys: liveKeys.filter((key) => !collapsedKeys.has(key)),
@@ -465,6 +483,8 @@ export function InfiniteBoard(): React.JSX.Element {
               updateBoard((current) => ({ autoPush: current.autoPush === false }))
             }
             onAutoClassify={() => updateBoard(withoutAutoFiling)}
+            onSaveLayout={layoutFiles.saveLayout}
+            onRestoreLayout={layoutFiles.restoreLayout}
           />
 
           <BoardMissionMap

@@ -84,6 +84,7 @@ function chatTerminal(row: ReturnType<typeof chatTabRows>[number]): BoardTermina
     handle: row.tabId,
     ptyId: null,
     title: row.title,
+    paneTitle: null,
     worktreeId: row.worktreeId,
     worktreePath: findWorktreeById(state.worktreesByRepo, row.worktreeId)?.path ?? '',
     branch: '',

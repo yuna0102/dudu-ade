@@ -12,6 +12,8 @@ import {
   AlignStartVertical,
   AlignVerticalSpaceAround,
   Hand,
+  History,
+  Save,
   FileBox,
   FileText,
   LayoutTemplate,
@@ -106,6 +108,8 @@ export function BoardToolbar({
   autoPush,
   onToggleAutoPush,
   onAutoClassify,
+  onSaveLayout,
+  onRestoreLayout,
   selectionSize,
   onAlign,
   onRemoveSelection
@@ -134,6 +138,8 @@ export function BoardToolbar({
   autoPush: boolean
   onToggleAutoPush: () => void
   onAutoClassify: () => void
+  onSaveLayout: () => void
+  onRestoreLayout: () => void
   selectionSize: number
   onAlign: (mode: AlignMode) => void
   onRemoveSelection: () => void
@@ -273,6 +279,14 @@ export function BoardToolbar({
           <DropdownMenuItem disabled={!canUndoTidy} onSelect={onUndoTidy}>
             <Undo2 />
             {DUDU_ADE_COPY.undoTidy}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onSaveLayout}>
+            <Save />
+            {DUDU_ADE_COPY.saveLayout}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onRestoreLayout}>
+            <History />
+            {DUDU_ADE_COPY.restoreLayout}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={onAutoClassify}>
             <Wand2 />

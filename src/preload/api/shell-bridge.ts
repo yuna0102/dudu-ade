@@ -81,6 +81,15 @@ export const shellApi = {
   duduAdeReadOutIndex: (): Promise<{ outRoot: string; text: string }> =>
     ipcRenderer.invoke('duduAde:readOutIndex'),
 
+  duduAdeReadBoardRestore: (): Promise<string | null> =>
+    ipcRenderer.invoke('duduAde:readBoardRestore'),
+
+  duduAdeReadBoardLayout: (): Promise<string | null> =>
+    ipcRenderer.invoke('duduAde:readBoardLayout'),
+
+  duduAdeWriteBoardLayout: (text: string): Promise<boolean> =>
+    ipcRenderer.invoke('duduAde:writeBoardLayout', text),
+
   duduAdePickMarkdown: (): Promise<string | null> => ipcRenderer.invoke('duduAde:pickMarkdown'),
 
   duduAdeRecentMarkdown: (): Promise<RecentMarkdown[]> =>

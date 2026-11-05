@@ -111,3 +111,4 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 - 20: rows 상한 1000, 미리보기 격자 상한을 뷰포트 상수로 통일(rows 200 제한 제거). 보드 카드만 재생 5000줄, 보관 20000줄. 실제 창은 설정의 스크롤백을 따릅니다.
 - 21: 아티팩트, MD 문서 카드. 메모 종류 artifact, markdown 으로 추가해 선택, 이동, 연결선, 영역, 핀이 그대로 적용됩니다. 경로 검증은 메인(`main/dudu-ade/board-markdown.ts`, `board-markdown-paths.ts`). 실행 확인 안 함.
 - 22: 채팅 전환이 탭 전체를 닫던 문제 수정. 탭에 다른 창이 있으면 `terminal.close` 로 원본 창 하나만 닫습니다(`cli-chat-resume-close-terminal.ts`). 다른 작업이 도는 창이면 닫지 않고 안내합니다. 채팅 카드는 읽기 실패 시 "불러오는 중"에 머물지 않습니다.
+- 23: 창 이름으로 카드 이어받기(`board-identity.ts`), 복원 시드(`board-restore.ts`, 메인 `board-restore.ts`), 배치 저장과 되돌리기(`board-layout-seed.ts`, `use-board-layout-files.ts`, 메인 `board-layout-file.ts`). 저장 필드 names, seenAt, restoredFrom, restoredProgress, 카드 placed. 실행 확인 안 함.

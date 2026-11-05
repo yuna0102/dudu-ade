@@ -56,6 +56,11 @@ export type ShellApi = {
   /** Dudu ADE desktop only: board artifact and Markdown cards; main decides which paths they may touch. */
   duduAdeArtifactPageUrl?: (path: string) => Promise<string | null>
   duduAdeReadOutIndex?: () => Promise<{ outRoot: string; text: string }>
+  /** Dudu ADE desktop only: the one-time board restore file's text; main reads one fixed path. */
+  duduAdeReadBoardRestore?: () => Promise<string | null>
+  duduAdeReadBoardLayout?: () => Promise<string | null>
+  /** Saves the board layout text; main picks the file and keeps ten dated backups. */
+  duduAdeWriteBoardLayout?: (text: string) => Promise<boolean>
   duduAdePickMarkdown?: () => Promise<string | null>
   duduAdeRecentMarkdown?: () => Promise<RecentMarkdown[]>
   duduAdeAdoptMarkdown?: (path: string) => Promise<boolean>

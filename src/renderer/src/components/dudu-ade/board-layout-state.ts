@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: board shape and its geometry helpers are read together. */
 import type { BoardAssetPanel } from './board-asset-panels'
 
 export type BoardViewport = { x: number; y: number; zoom: number }
@@ -12,6 +13,8 @@ export type BoardCardGeometry = {
   fitPty?: boolean
   /** Auto layout never moves this card; others go around it. */
   pinned?: boolean
+  /** The user put this card here (drag, resize, align), so restoring never overwrites it. */
+  placed?: boolean
 }
 
 export type BoardRect = { x: number; y: number; w: number; h: number }
@@ -85,6 +88,19 @@ export type BoardLayout = {
   links: BoardLink[]
   /** false turns off pushing cards apart on this board; absent means on. */
   autoPush?: boolean
+  /** Card key to window name, so a window reopened under a new key takes its old place back. */
+  names?: Record<string, string>
+  /** When each card key was last seen alive (ms); decides which old key is newest and when an unnamed one is dropped. */
+  seenAt?: Record<string, number>
+  /** The restore file whose values were applied to this board, and what of it is already done. */
+  restoredFrom?: string
+  restoredProgress?: {
+    viewport?: boolean
+    areas?: boolean
+    notes?: boolean
+    cards?: string[]
+    links?: string[]
+  }
   /** Per card: the asset panel's collapsed state and categories. */
   assetPanels: Record<string, BoardAssetPanel>
   /** Lay everything out by category once the first terminals arrive. */

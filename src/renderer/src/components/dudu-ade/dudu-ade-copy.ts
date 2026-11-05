@@ -11,6 +11,12 @@ export const DUDU_ADE_COPY = {
   linkLabelPlaceholder: '연결 이름 (선택)',
   linkDelete: '연결 삭제',
   resizeCard: '크기 조절',
+  saveLayout: '지금 배치 저장',
+  restoreLayout: '저장한 배치로 되돌리기',
+  layoutSaved: '배치를 저장했습니다',
+  layoutSaveFailed: '배치를 저장하지 못했습니다',
+  layoutNone: '저장된 배치가 없습니다',
+  layoutRestored: '저장한 배치로 되돌렸습니다',
   paneBusyKeepsOpen:
     '이 창에서 다른 작업이 실행 중이라 닫지 않았습니다. 작업을 끝낸 뒤 다시 전환해 주세요',
   artifactCard: '아티팩트',
