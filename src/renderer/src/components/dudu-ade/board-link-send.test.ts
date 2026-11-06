@@ -19,9 +19,24 @@ const rule = '컨펌된 시안은 APP_dev 로 넘긴다.'
 
 describe('rule messages', () => {
   it('tells the sender the rule, the form and how to reach the other window', () => {
-    expect(senderRuleMessage(rule, from, to, false)).toBe(
-      '[보드 규칙] UX -> APP_dev: 컨펌된 시안은 APP_dev 로 넘긴다. 이 조건이 되면 [넘김] 5줄 양식(보내는 역할 -> 받는 역할 / 대상 / 한 일, 요청 / 판단 필요 / 다음 단계)으로 상대 창에 직접 보내라. 상대 창 handle: term_dev(orca terminal send --terminal term_dev --text ... --enter)'
-    )
+    const message = senderRuleMessage(rule, from, to, false)
+    expect(
+      message.startsWith(
+        '[보드 규칙] UX -> APP_dev: 컨펌된 시안은 APP_dev 로 넘긴다. 이 조건이 되면 [넘김] 5줄 양식'
+      )
+    ).toBe(true)
+    expect(message).toContain('상대 창 이름은 APP_dev 이다')
+    expect(message).toContain('`orca terminal list` 로 제목이 APP_dev 인 창의 handle 을 찾아서')
+    expect(message).toContain('`orca terminal send --terminal <handle> --text ... --enter`')
+    // A handle goes stale on restart, so it is only a note beside the lasting instruction.
+    expect(message).toContain('지금 handle 은 참고용 term_dev')
+    expect(message).not.toContain('--terminal term_dev')
+  })
+
+  it('tells a window to drop a handle it wrote down when the rule is sent again', () => {
+    expect(senderRuleMessage(rule, from, to, true)).toContain('적어 둔 handle 이 있으면 지우고')
+    expect(senderRuleMessage(rule, from, to, false)).not.toContain('적어 둔 handle')
+    expect(receiverRuleMessage(rule, from, to, true)).toContain('적어 둔 handle 이 있으면 지우고')
   })
 
   it('tells the receiver what will arrive and to hand back', () => {

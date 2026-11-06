@@ -47,7 +47,7 @@ export function isValidLayoutText(text: unknown): text is string {
     return (
       typeof parsed === 'object' &&
       parsed !== null &&
-      (parsed as { version?: unknown }).version === 1 &&
+      [1, 2].includes((parsed as { version?: unknown }).version as number) &&
       typeof (parsed as { source?: unknown }).source === 'string'
     )
   } catch {

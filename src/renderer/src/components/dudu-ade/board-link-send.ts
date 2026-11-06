@@ -4,6 +4,7 @@ import { structuredAgentSessionSendBody } from '../../../../shared/agent-session
 import { attemptStructuredAgentSessionSend } from '../native-chat/structured-agent-session-send-attempt'
 import type { BoardAgentBucket } from './board-agent-labels'
 import type { BoardLink } from './board-layout-state'
+import { isLinkApplied } from './board-link-rule'
 import type { BoardTerminal } from './board-terminal-listing'
 
 export const NUDGE_COOLDOWN_MS = 60_000
@@ -34,11 +35,14 @@ export type LinkEnd = { name: string; handle: string; isChat: boolean; chatSessi
 
 const cleanRule = (rule: string): string => rule.trim().replace(/[.。]+$/, '')
 
+/** By name, not handle: a handle changes on every restart, so one written down goes stale and sends nowhere. */
 function reachBy(other: LinkEnd): string {
   return other.isChat
-    ? `상대 창 ${other.name} 은 채팅이다(orca chat send --session ${other.chatSessionId} --text ...)`
-    : `상대 창 handle: ${other.handle}(orca terminal send --terminal ${other.handle} --text ... --enter)`
+    ? `상대 창 이름은 ${other.name} 이고 채팅 창이다. 보낼 때는 \`orca chat send --session ${other.chatSessionId} --text ...\` 로 보낸다`
+    : `상대 창 이름은 ${other.name} 이다. 보낼 때마다 \`orca terminal list\` 로 제목이 ${other.name} 인 창의 handle 을 찾아서 \`orca terminal send --terminal <handle> --text ... --enter\` 로 보낸다(지금 handle 은 참고용 ${other.handle}, 재시작하면 바뀌니 적어 두지 않는다)`
 }
+
+const STALE_HANDLE_NOTE = ' 전에 받은 안내나 메모에 적어 둔 handle 이 있으면 지우고 이 방법을 쓴다.'
 
 /** What the sending window is told: the rule, the form, and how to reach the other window. It judges and sends by itself. */
 export function senderRuleMessage(
@@ -48,7 +52,7 @@ export function senderRuleMessage(
   update: boolean
 ): string {
   const tag = update ? '[보드 규칙 갱신]' : '[보드 규칙]'
-  return `${tag} ${from.name} -> ${to.name}: ${cleanRule(rule)}. 이 조건이 되면 ${HANDOFF_FORM}으로 상대 창에 직접 보내라. ${reachBy(to)}`
+  return `${tag} ${from.name} -> ${to.name}: ${cleanRule(rule)}. 이 조건이 되면 ${HANDOFF_FORM}으로 상대 창에 직접 보내라. ${reachBy(to)}.${update ? STALE_HANDLE_NOTE : ''}`
 }
 
 /** What the receiving window is told: what will arrive, and to hand the result back the same way. */
@@ -59,7 +63,7 @@ export function receiverRuleMessage(
   update: boolean
 ): string {
   const tag = update ? '[보드 규칙 갱신]' : '[보드 규칙]'
-  return `${tag} ${from.name} -> ${to.name}: ${cleanRule(rule)}. 이런 규칙으로 ${from.name} 에서 일이 넘어온다. 받으면 끝난 뒤 ${HANDOFF_FORM}으로 되돌려 준다. ${reachBy(from)}`
+  return `${tag} ${from.name} -> ${to.name}: ${cleanRule(rule)}. 이런 규칙으로 ${from.name} 에서 일이 넘어온다. 받으면 끝난 뒤 ${HANDOFF_FORM}으로 되돌려 준다. ${reachBy(from)}.${update ? STALE_HANDLE_NOTE : ''}`
 }
 
 export function nudgeMessage(rule: string, from: LinkEnd, to: LinkEnd): string {
@@ -85,21 +89,13 @@ export function ruleMessages(
   }
 }
 
-/** What the windows were last told; a change after that shows as not applied. */
-export function linkFingerprint(link: Pick<BoardLink, 'rule' | 'twoWay' | 'from' | 'to'>): string {
-  return JSON.stringify([link.from, link.to, link.rule?.trim() ?? '', link.twoWay === true])
-}
-
-export function isLinkApplied(link: BoardLink): boolean {
-  return Boolean(link.rule?.trim()) && link.appliedFingerprint === linkFingerprint(link)
-}
-
 /**
  * Nudge a window when it finishes, if the rule asks for it. A nudge or rule notice itself makes the window
  * work and finish again, so that one finish is an echo and does not count; otherwise the board would loop.
  */
 export function shouldNudge(args: {
   link: BoardLink
+  names?: Readonly<Record<string, string>>
   before: BoardAgentBucket | undefined
   now: BoardAgentBucket | undefined
   echoPending: boolean
@@ -108,7 +104,7 @@ export function shouldNudge(args: {
 }): boolean {
   return (
     args.link.trigger === 'on-finish' &&
-    isLinkApplied(args.link) &&
+    isLinkApplied(args.link, args.names) &&
     args.before === 'working' &&
     args.now === 'waiting' &&
     !args.echoPending &&
@@ -159,3 +155,5 @@ export async function sendToCard(
   )
   return result.send.accepted
 }
+
+export { isLinkApplied, linkFingerprint } from './board-link-rule'

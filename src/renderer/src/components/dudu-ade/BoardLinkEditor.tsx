@@ -7,16 +7,18 @@ import { DUDU_ADE_COPY } from './dudu-ade-copy'
 /** Edits how two windows work together. Applying tells both windows; they judge and hand over by themselves. */
 export function BoardLinkEditor({
   link,
+  names,
   onUpdate,
   onApply,
   onDelete
 }: {
   link: BoardLink
+  names?: Readonly<Record<string, string>>
   onUpdate: (patch: Partial<BoardLink>) => void
   onApply: () => void
   onDelete: () => void
 }): React.JSX.Element {
-  const applied = isLinkApplied(link)
+  const applied = isLinkApplied(link, names)
   return (
     <div className="flex w-72 flex-col gap-1.5">
       <div className="flex items-center gap-1">

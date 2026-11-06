@@ -1,26 +1,40 @@
 import { isTerminalCardKey, type BoardLayout } from './board-layout-state'
 import { rekeyBoardCard } from './board-links'
+import { linkFingerprint, migrateLinkFingerprints } from './board-link-rule'
 import { applyRestore, type RestoreSeed } from './board-restore'
 import type { BoardTerminal } from './board-terminal-listing'
 
 /** A live terminal or chat card and the window name it goes by; null when it has no stable name. */
-export type CardIdentity = { key: string; name: string | null }
+export type CardIdentity = {
+  key: string
+  name: string | null
+  /** The name came from the desk's conversation table, so it corrects whatever was recorded before. */
+  fromDesk?: boolean
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** A card key unnamed and dead this long is forgotten; named ones wait for their window to come back. */
 export const DEAD_CARD_TTL_MS = 30 * DAY_MS
 
 /**
- * Names cards by window: a terminal by its pane title, else its tab's own title; a chat by the restore
- * file's conversation table, else the title the user gave it. Generated titles change, so they are never used.
+ * Names cards by window. The conversation is the steadiest: the desk's table says which role it is, and an
+ * agent can overwrite a title but not that. Then the pane title, then the tab's own title. A chat also goes by
+ * the restore file's conversation table. Generated titles change, so they are never used.
  */
 export function cardIdentities(
   terminals: readonly BoardTerminal[],
   tabNameOf: (key: string) => string | null,
   chatNames: Readonly<Record<string, string>>,
-  providerIds: Readonly<Record<string, string>>
+  providerIds: Readonly<Record<string, string>>,
+  deskNames: Readonly<Record<string, string>> = {},
+  sessionIdsOf: (terminal: BoardTerminal) => readonly (string | undefined)[] = () => []
 ): CardIdentity[] {
   return terminals.map((terminal) => {
+    const sessions = terminal.chat ? [providerIds[terminal.key]] : sessionIdsOf(terminal)
+    const desk = sessions.flatMap((id) => (id && deskNames[id] ? [deskNames[id]] : []))[0]
+    if (desk) {
+      return { key: terminal.key, name: desk, fromDesk: true }
+    }
     const raw = terminal.chat
       ? (chatNames[providerIds[terminal.key] ?? ''] ?? tabNameOf(terminal.key))
       : (terminal.paneTitle ?? tabNameOf(terminal.key))
@@ -67,7 +81,11 @@ export function adoptByName(
   let next = board
   for (const card of live) {
     // A recorded name means the card was here before; only a new key may take an old place.
-    if (!card.name || next.names?.[card.key] !== undefined || liveCount.get(card.name) !== 1) {
+    // A desk name still may on a card nobody placed: its first recorded name was a title, not its role.
+    const recorded = next.names?.[card.key]
+    const corrected =
+      card.fromDesk === true && recorded !== card.name && !next.cards[card.key]?.placed
+    if (!card.name || (recorded !== undefined && !corrected) || liveCount.get(card.name) !== 1) {
       continue
     }
     const names = next.names ?? {}
@@ -80,7 +98,17 @@ export function adoptByName(
     if (old.length === 0 || best.length !== 1) {
       continue
     }
-    next = rekeyBoardCard(next, best[0], card.key)
+    if (next.cards[card.key]?.placed) {
+      // The user already put this window somewhere; only the old card's links come along.
+      const swap = (key: string): string => (key === best[0] ? card.key : key)
+      next = {
+        ...next,
+        links: next.links.map((link) => ({ ...link, from: swap(link.from), to: swap(link.to) }))
+      }
+      next = dropCard(next, best[0])
+    } else {
+      next = rekeyBoardCard(next, best[0], card.key)
+    }
     for (const stale of old.filter((key) => key !== best[0])) {
       next = dropCard(next, stale)
     }
@@ -102,13 +130,20 @@ export function recordIdentities(
   let names = board.names
   let seenAt = board.seenAt
   let changed = false
+  const corrected: { key: string; name: string }[] = []
   for (const card of live) {
     if (!(card.key in board.cards)) {
       continue
     }
     if (card.name && names?.[card.key] !== card.name) {
-      names = { ...names, [card.key]: card.name }
-      changed = true
+      // A title the agent wrote must not replace the role name the desk gave; only the desk corrects a name.
+      if (names?.[card.key] === undefined || card.fromDesk) {
+        if (card.fromDesk && names?.[card.key] !== undefined) {
+          corrected.push({ key: card.key, name: card.name })
+        }
+        names = { ...names, [card.key]: card.name }
+        changed = true
+      }
     }
     const seen = seenAt?.[card.key]
     if (seen === undefined || now - seen > DAY_MS) {
@@ -116,7 +151,19 @@ export function recordIdentities(
       changed = true
     }
   }
-  return changed ? { ...board, ...(names ? { names } : {}), ...(seenAt ? { seenAt } : {}) } : board
+  if (!changed) {
+    return board
+  }
+  // Correcting a role name is not a new partner: a rule already told stays told.
+  const links =
+    corrected.length > 0
+      ? board.links.map((link) =>
+          link.appliedFingerprint === linkFingerprint(link, board.names)
+            ? { ...link, appliedFingerprint: linkFingerprint(link, names) }
+            : link
+        )
+      : board.links
+  return { ...board, links, ...(names ? { names } : {}), ...(seenAt ? { seenAt } : {}) }
 }
 
 /**
@@ -175,6 +222,8 @@ export function reconcileIdentity(
   next = restored ?? next
   next = recordIdentities(next, live, now)
   next = pruneDeadCards(next, new Set(live.map((card) => card.key)), now)
+  const links = migrateLinkFingerprints(next.links, next.names)
+  next = links === next.links ? next : { ...next, links: [...links] }
   next = dropEmptiedAreas(board, next)
   return next === board ? null : next
 }

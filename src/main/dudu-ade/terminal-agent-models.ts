@@ -92,6 +92,17 @@ async function readTail(path: string, size: number): Promise<string> {
   }
 }
 
+async function sessionIdOf(configDir: string, pid: number): Promise<string | null> {
+  try {
+    const session = JSON.parse(
+      await readFile(join(configDir, 'sessions', `${pid}.json`), 'utf8')
+    ) as { sessionId?: unknown }
+    return typeof session.sessionId === 'string' ? session.sessionId : null
+  } catch {
+    return null
+  }
+}
+
 async function sessionLogModel(configDir: string, pid: number): Promise<string | null> {
   try {
     const session = JSON.parse(
@@ -169,7 +180,14 @@ export async function readTerminalAgentModels(): Promise<Record<string, Terminal
     (await readClaudePanes()).map(async ({ pid, command, paneKey, configDir }) => {
       const model =
         (await sessionLogModel(configDir, pid)) ?? /\s--model[\s=](\S+)/.exec(command)?.[1] ?? null
-      result[paneKey] = { model, effort: effortFromCommand(command) }
+      const sessionId = await sessionIdOf(configDir, pid)
+      const resumeId = /\s--resume[\s=](\S+)/.exec(command)?.[1]
+      result[paneKey] = {
+        model,
+        effort: effortFromCommand(command),
+        ...(sessionId ? { sessionId } : {}),
+        ...(resumeId ? { resumeId } : {})
+      }
     })
   )
   return result

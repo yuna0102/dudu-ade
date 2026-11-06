@@ -1,7 +1,8 @@
 import { lstat, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
+import { DESK_FILE, readDeskSessionNames } from './desk-session-names'
 import { readLayoutText, saveLayoutText } from './board-layout-file'
 
 const MAX_SEED_BYTES = 2 * 1024 * 1024
@@ -28,13 +29,25 @@ export async function readRestoreSeedText(path: string): Promise<string | null> 
   }
 }
 
-/** Where the saved layout and its backups live; the renderer sends only the text, never a path. */
-export const BOARD_LAYOUT_FOLDER = join(homedir(), 'projects', '_out', 'dudu-ade')
+/**
+ * Where the saved layout and its backups live; the renderer sends only the text, never a path. Only the
+ * installed app uses the real folder: a dev run or e2e on an isolated profile must never overwrite it.
+ */
+export function boardLayoutFolder(): string {
+  return app.isPackaged
+    ? join(homedir(), 'projects', '_out', 'dudu-ade')
+    : join(app.getPath('userData'), 'board-layout')
+}
 
 export function registerBoardRestoreHandler(): void {
-  ipcMain.handle('duduAde:readBoardRestore', () => readRestoreSeedText(BOARD_RESTORE_FILE))
-  ipcMain.handle('duduAde:readBoardLayout', () => readLayoutText(BOARD_LAYOUT_FOLDER))
+  ipcMain.handle('duduAde:readBoardRestore', () =>
+    app.isPackaged ? readRestoreSeedText(BOARD_RESTORE_FILE) : null
+  )
+  ipcMain.handle('duduAde:readBoardLayout', () => readLayoutText(boardLayoutFolder()))
   ipcMain.handle('duduAde:writeBoardLayout', (_event, text: unknown) =>
-    saveLayoutText(BOARD_LAYOUT_FOLDER, text, new Date()).catch(() => false)
+    saveLayoutText(boardLayoutFolder(), text, new Date()).catch(() => false)
+  )
+  ipcMain.handle('duduAde:deskSessionNames', () =>
+    app.isPackaged ? readDeskSessionNames(DESK_FILE) : {}
   )
 }

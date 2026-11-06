@@ -34,7 +34,8 @@ describe('which files are written', () => {
   it('accepts only a layout file of the right version within the size limit', () => {
     expect(isValidLayoutText(layout('a'))).toBe(true)
     expect(isValidLayoutText('not json')).toBe(false)
-    expect(isValidLayoutText(JSON.stringify({ version: 2, source: 'a' }))).toBe(false)
+    expect(isValidLayoutText(JSON.stringify({ version: 2, source: 'a' }))).toBe(true)
+    expect(isValidLayoutText(JSON.stringify({ version: 3, source: 'a' }))).toBe(false)
     expect(isValidLayoutText(JSON.stringify({ version: 1 }))).toBe(false)
     expect(isValidLayoutText('')).toBe(false)
     expect(isValidLayoutText(42)).toBe(false)

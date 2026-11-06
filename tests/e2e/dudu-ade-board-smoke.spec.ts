@@ -205,3 +205,92 @@ test('conversation history is asked of main without an error when nothing is run
   expect(Array.isArray(answer)).toBe(true)
   expect(answer?.some((entry) => entry.paneKey === 'tab:chat')).toBe(false)
 })
+
+test('a board arranged by hand opens the same after a restart, from the saved layout alone', async ({
+  orcaPage: page
+}) => {
+  await openBoard(page)
+  // Layout files go by window name, and this window has none until it is given one.
+  await page.evaluate(() => {
+    const store = (window as never as { __store: { getState: () => Record<string, never> } })
+      .__store
+    const state = store.getState() as unknown as {
+      tabsByWorktree: Record<string, { id: string }[]>
+      setTabCustomTitle: (id: string, title: string) => void
+    }
+    for (const tabs of Object.values(state.tabsByWorktree)) {
+      for (const tab of tabs) {
+        state.setTabCustomTitle(tab.id, '스모크 창')
+      }
+    }
+  })
+  const card = terminalCard(page)
+  await expect(card).toBeVisible({ timeout: 30_000 })
+  const header = card.locator('[data-board-card-header]')
+  const start = await header.boundingBox()
+  expect(start).toBeTruthy()
+  await drag(page, { x: start!.x + 120, y: start!.y + start!.height / 2 }, 180, 90)
+
+  type Saved = { version: number; cards: { name: string; geometry: { x: number; y: number } }[] }
+  const readSaved = async (): Promise<Saved | null> =>
+    page.evaluate(async () => {
+      const text = await (
+        window as never as {
+          api: { shell: { duduAdeReadBoardLayout: () => Promise<string | null> } }
+        }
+      ).api.shell.duduAdeReadBoardLayout()
+      return text ? (JSON.parse(text) as Saved) : null
+    })
+  const before = await card.boundingBox()
+  // Saving is by itself: nothing is pressed.
+  await expect
+    .poll(
+      async () => (await readSaved())?.cards.some((entry) => entry.name === '스모크 창') ?? false,
+      {
+        timeout: 30_000
+      }
+    )
+    .toBe(true)
+  const saved = (await readSaved())!
+  expect(saved.version).toBe(2)
+  const place = saved.cards.find((entry) => entry.name === '스모크 창')!.geometry
+
+  // The app's own copy goes too, so only the file can bring the place back, as after losing app data.
+  await page.evaluate(() => {
+    const realSet = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key: string, value: string): void {
+      if (!key.startsWith('dudu-ade:boards')) {
+        realSet.call(this, key, value)
+      }
+    }
+    localStorage.removeItem('dudu-ade:boards:v2')
+  })
+  await page.reload()
+  await openBoard(page)
+  const reopened = terminalCard(page)
+  await expect(reopened).toBeVisible({ timeout: 30_000 })
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(async () => {
+          const raw = await (
+            window as never as {
+              api: { shell: { duduAdeReadBoardLayout: () => Promise<string | null> } }
+            }
+          ).api.shell.duduAdeReadBoardLayout()
+          return raw ? (JSON.parse(raw) as { source: string }).source : null
+        }),
+      { timeout: 5_000 }
+    )
+    .toBeTruthy()
+  // The browser rounds style values, so a place matches within a pixel.
+  const offBy = async (side: 'left' | 'top', want: number): Promise<number> =>
+    Math.abs(
+      Number.parseFloat(
+        await reopened.evaluate((element, name) => (element as HTMLElement).style[name], side)
+      ) - want
+    )
+  await expect.poll(() => offBy('left', place.x), { timeout: 30_000 }).toBeLessThan(1)
+  expect(await offBy('top', place.y)).toBeLessThan(1)
+  expect(before).toBeTruthy()
+})

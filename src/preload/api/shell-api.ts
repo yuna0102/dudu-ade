@@ -61,6 +61,8 @@ export type ShellApi = {
   duduAdeReadBoardLayout?: () => Promise<string | null>
   /** Saves the board layout text; main picks the file and keeps ten dated backups. */
   duduAdeWriteBoardLayout?: (text: string) => Promise<boolean>
+  /** Dudu ADE desktop only: conversation id to role name, from the desk's own file. */
+  duduAdeDeskSessionNames?: () => Promise<Record<string, string>>
   duduAdePickMarkdown?: () => Promise<string | null>
   duduAdeRecentMarkdown?: () => Promise<RecentMarkdown[]>
   duduAdeAdoptMarkdown?: (path: string) => Promise<boolean>

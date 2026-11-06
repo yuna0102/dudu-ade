@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: one pass applies a whole layout; its steps share the same working copies. */
 import {
   CATEGORY_COLORS,
   FRAME_LABEL,
@@ -6,12 +7,21 @@ import {
   newBoardId,
   type BoardCardGeometry,
   type BoardCategory,
-  type BoardLayout
+  type BoardLayout,
+  type BoardLink
 } from './board-layout-state'
 import type { CardIdentity } from './board-identity'
+import { linkFingerprint } from './board-link-rule'
 
 export { parseRestoreSeed } from './board-restore-parse'
-export type { RestoreSeed, SeedArea, SeedCard, SeedLink } from './board-restore-parse'
+export type {
+  RestoreSeed,
+  SeedArea,
+  SeedCard,
+  SeedLink,
+  SeedPanel,
+  SeedWindow
+} from './board-restore-parse'
 import type { RestoreSeed } from './board-restore-parse'
 
 /**
@@ -103,14 +113,18 @@ export function applyRestore(
   const notes = { ...board.notes }
   const links = [...board.links]
   let viewport = board.viewport
+  let hiddenKeys = board.hiddenKeys
+  const assetPanels = { ...board.assetPanels }
   let changed = !same
 
-  const area = (name: string, near: BoardCardGeometry): string => {
-    const found = categories.find((category) => category.name === name)
+  const area = (name: string, near: BoardCardGeometry, areaId?: string): string => {
+    const found =
+      (areaId ? categories.find((category) => category.id === areaId) : undefined) ??
+      categories.find((category) => category.name === name)
     if (found) {
       return found.id
     }
-    const id = newBoardId()
+    const id = areaId ?? newBoardId()
     categories.push({
       id,
       name,
@@ -121,18 +135,37 @@ export function applyRestore(
   }
 
   if (!progress.areas) {
+    const claimed = new Set(seed.areas.flatMap((area) => (area.id ? [area.id] : [])))
     for (const seeded of seed.areas) {
-      const index = categories.findIndex((category) => category.name === seeded.name)
+      // By id first: two areas may share a name. An id from another board simply finds nothing here.
+      const byId = seeded.id ? categories.findIndex((category) => category.id === seeded.id) : -1
+      // A name only finds an area no other seed area has taken, so two of the same name stay two.
+      const index =
+        byId !== -1
+          ? byId
+          : categories.findIndex(
+              (category) => category.name === seeded.name && !claimed.has(category.id)
+            )
+      const rect = seeded.rect ? { rect: seeded.rect } : {}
+      const collapsed = seeded.collapsed === undefined ? {} : { collapsed: seeded.collapsed }
       if (index === -1) {
         categories.push({
-          id: newBoardId(),
+          id: seeded.id ?? newBoardId(),
           name: seeded.name,
           color: seeded.color,
-          anchor: { x: seeded.rect.x, y: seeded.rect.y },
-          rect: seeded.rect
+          anchor: seeded.anchor ?? { x: seeded.rect?.x ?? 0, y: seeded.rect?.y ?? 0 },
+          ...rect,
+          ...collapsed
         })
       } else {
-        categories[index] = { ...categories[index], rect: seeded.rect, color: seeded.color }
+        claimed.add(categories[index].id)
+        categories[index] = {
+          ...categories[index],
+          name: seeded.name,
+          color: seeded.color,
+          ...rect,
+          ...collapsed
+        }
       }
     }
     progress.areas = true
@@ -149,26 +182,65 @@ export function applyRestore(
       continue
     }
     cards[key] = { ...card.geometry }
-    categoryOf[key] = card.area === null ? null : area(card.area, card.geometry)
+    categoryOf[key] = card.area === null ? null : area(card.area, card.geometry, card.areaId)
+    if (force) {
+      hiddenKeys = hiddenKeys.filter((hidden) => hidden !== key)
+    }
+    const panel = seed.assetPanels[card.name]
+    if (panel && (force || !assetPanels[key]?.categories.length)) {
+      assetPanels[key] = {
+        ...assetPanels[key],
+        ...(panel.collapsed === undefined ? {} : { collapsed: panel.collapsed }),
+        categories: panel.categories
+      }
+    }
   }
+  // A note or asset card is linked by its own key; everything else by window name.
+  const keyOf = (end: string): string | undefined =>
+    end.startsWith('note:') || end.startsWith('asset:')
+      ? end in cards || end in seed.noteCards || end in seed.assetCards
+        ? end
+        : undefined
+      : matches.get(end)
+  const namesNow = Object.fromEntries(
+    live.flatMap((card) => (card.name ? [[card.key, card.name]] : []))
+  )
   for (const link of seed.links) {
     const id = `${link.from}>${link.to}`
-    const from = matches.get(link.from)
-    const to = matches.get(link.to)
-    if (doneLinks.has(id) || !from || !to || from === to) {
+    const from = keyOf(link.from)
+    const to = keyOf(link.to)
+    if ((doneLinks.has(id) && !force) || !from || !to || from === to) {
       continue
     }
     doneLinks.add(id)
     changed = true
-    if (!links.some((existing) => existing.from === from && existing.to === to)) {
-      links.push({ id: newBoardId(), from, to, ...(link.label ? { label: link.label } : {}) })
+    const rule = {
+      ...(link.label ? { label: link.label } : {}),
+      ...(link.rule ? { rule: link.rule } : {}),
+      ...(link.twoWay ? { twoWay: true } : {}),
+      ...(link.trigger ? { trigger: link.trigger } : {})
+    }
+    const told = (entry: BoardLink): BoardLink =>
+      link.applied ? { ...entry, appliedFingerprint: linkFingerprint(entry, namesNow) } : entry
+    const index = links.findIndex((existing) => existing.from === from && existing.to === to)
+    if (index === -1) {
+      links.push(told({ id: newBoardId(), from, to, ...rule }))
+    } else if (force || (link.rule && !links[index].rule)) {
+      links[index] = told({ ...links[index], ...rule })
     }
   }
   if (!progress.notes) {
     for (const [key, note] of Object.entries(seed.notes)) {
-      if (!(key in notes) && !(key in cards)) {
+      if ((!(key in notes) && !(key in cards)) || force) {
         notes[key] = note
         cards[key] = seed.noteCards[key]
+      } else if (key in cards && !cards[key].placed) {
+        cards[key] = seed.noteCards[key]
+      }
+    }
+    for (const [key, geometry] of Object.entries(seed.assetCards)) {
+      if (!(key in cards) || force || !cards[key].placed) {
+        cards[key] = geometry
       }
     }
     progress.notes = true
@@ -191,6 +263,12 @@ export function applyRestore(
         notes,
         links,
         viewport,
+        hiddenKeys,
+        assetPanels,
+        ...(seed.autoPush === undefined ? {} : { autoPush: seed.autoPush }),
+        ...(seed.boardName ? { name: seed.boardName } : {}),
+        // A first-open grid pass must not lay out over places that were just restored.
+        ...(doneCards.size > 0 ? { arrangePending: false } : {}),
         restoredFrom: seed.source,
         restoredProgress: { ...progress, cards: [...doneCards], links: [...doneLinks] }
       }

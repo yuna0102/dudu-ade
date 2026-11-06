@@ -90,6 +90,9 @@ export const shellApi = {
   duduAdeWriteBoardLayout: (text: string): Promise<boolean> =>
     ipcRenderer.invoke('duduAde:writeBoardLayout', text),
 
+  duduAdeDeskSessionNames: (): Promise<Record<string, string>> =>
+    ipcRenderer.invoke('duduAde:deskSessionNames'),
+
   duduAdePickMarkdown: (): Promise<string | null> => ipcRenderer.invoke('duduAde:pickMarkdown'),
 
   duduAdeRecentMarkdown: (): Promise<RecentMarkdown[]> =>

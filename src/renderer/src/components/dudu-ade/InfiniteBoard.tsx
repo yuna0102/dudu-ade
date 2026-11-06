@@ -86,7 +86,7 @@ export function InfiniteBoard(): React.JSX.Element {
     [ptyModels, boardChats.models]
   )
   const flows = useBoardHandoffFlows(terminals)
-  const { identities } = useBoardIdentity({
+  const identity = useBoardIdentity({
     terminals,
     meta,
     providerIds: boardChats.providerIds,
@@ -256,7 +256,9 @@ export function InfiniteBoard(): React.JSX.Element {
   const { applyLink } = useBoardLinkRules({ board, terminalsByKey, meta })
   const autoLayout = useBoardAutoLayout({ board, liveKeys, collapsedKeys, terminalKeySet, assets })
   const layoutFiles = useBoardLayoutFiles({
-    identities,
+    ...identity,
+    terminals,
+    meta,
     providerIds: boardChats.providerIds,
     rememberLayout: autoLayout.rememberLayout
   })
@@ -414,6 +416,7 @@ export function InfiniteBoard(): React.JSX.Element {
             />
             <BoardLinksLayer
               links={board.links}
+              names={board.names}
               rectFor={(key) => autoLayout.footprints[key] ?? rectFor(key)}
               flows={flows}
               draft={draftLink}

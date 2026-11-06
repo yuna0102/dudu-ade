@@ -14,7 +14,7 @@ import type { MissionMapGroup } from './BoardMissionMap'
 import { boardTerminalTitle } from './BoardTerminalCard'
 import { ALL_WORKSPACES } from './BoardToolbar'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
-import type { CollectedAsset } from './dudu-ade-store'
+import { useDuduAdeStore, type CollectedAsset } from './dudu-ade-store'
 import type { BoardTerminalMeta } from './use-board-terminals'
 
 const UNCATEGORIZED_COLOR = '#8E8C99'
@@ -46,24 +46,22 @@ export function useBoardAutoSync({
     if (!loaded) {
       return
     }
-    const update = syncBoardTerminals(
-      board,
-      terminals.map((terminal) => {
-        const info = meta.get(terminal.key)
-        const ready = info?.tabFound || graceOver
-        return {
-          key: terminal.key,
-          categoryName: ready
-            ? (info?.tabName ?? workspaceName(terminal.worktreeId, terminal.worktreePath))
-            : null
-        }
-      })
-    )
-    if (update) {
-      updateBoard(() => update)
+    const list = terminals.map((terminal) => {
+      const info = meta.get(terminal.key)
+      const ready = info?.tabFound || graceOver
+      return {
+        key: terminal.key,
+        categoryName: ready
+          ? (info?.tabName ?? workspaceName(terminal.worktreeId, terminal.worktreePath))
+          : null
+      }
+    })
+    // The store, not this render's board: restoring may have just run in this same commit, and an update
+    // worked out from the older board would put back every card it moved.
+    if (syncBoardTerminals(useDuduAdeStore.getState().board, list)) {
+      updateBoard((current) => syncBoardTerminals(current, list) ?? {})
     }
   }, [board, terminals, meta, loaded, graceOver, workspaceName, updateBoard])
-
 }
 
 /** Derived board view: which cards draw, category frames, their summaries, the mission map and minimap. */
@@ -86,7 +84,10 @@ export function useBoardViewModel({
   terminalModels: Record<string, TerminalAgentModel>
   workspaceName: (worktreeId: string, worktreePath: string) => string
 }) {
-  const terminalKeySet = useMemo(() => new Set(terminals.map((terminal) => terminal.key)), [terminals])
+  const terminalKeySet = useMemo(
+    () => new Set(terminals.map((terminal) => terminal.key)),
+    [terminals]
+  )
   const liveKeys = useMemo(() => {
     const keys = liveCardKeys(board, terminalKeySet).filter((key) =>
       key.startsWith('asset:') ? assetsById.has(key.slice('asset:'.length)) : true
@@ -94,12 +95,16 @@ export function useBoardViewModel({
     if (workspaceFilter === ALL_WORKSPACES) {
       return keys
     }
-    return keys.filter((key) => !isTerminalCardKey(key) || terminalsByKey.get(key)?.worktreeId === workspaceFilter)
+    return keys.filter(
+      (key) => !isTerminalCardKey(key) || terminalsByKey.get(key)?.worktreeId === workspaceFilter
+    )
   }, [board, terminalKeySet, assetsById, workspaceFilter, terminalsByKey])
 
   const groups = useMemo(() => groupCardKeys(board, liveKeys), [board, liveKeys])
   const collapsedKeys = useMemo(() => {
-    const collapsed = new Set(board.categories.filter((category) => category.collapsed).map((category) => category.id))
+    const collapsed = new Set(
+      board.categories.filter((category) => category.collapsed).map((category) => category.id)
+    )
     return new Set(liveKeys.filter((key) => collapsed.has(board.categoryOf[key] ?? '')))
   }, [board, liveKeys])
 
@@ -107,7 +112,14 @@ export function useBoardViewModel({
     () =>
       board.categories.map((category) => {
         const keys = groups.find((group) => group.id === category.id)?.keys ?? []
-        return { category, keys, rect: categoryFrameRect(category, keys.map((key) => board.cards[key])) }
+        return {
+          category,
+          keys,
+          rect: categoryFrameRect(
+            category,
+            keys.map((key) => board.cards[key])
+          )
+        }
       }),
     [board, groups]
   )
@@ -178,5 +190,14 @@ export function useBoardViewModel({
     return [...byId.entries()]
   }, [terminals, workspaceName])
 
-  return { terminalKeySet, liveKeys, collapsedKeys, frames, summaries, missionGroups, minimapRects, workspaces }
+  return {
+    terminalKeySet,
+    liveKeys,
+    collapsedKeys,
+    frames,
+    summaries,
+    missionGroups,
+    minimapRects,
+    workspaces
+  }
 }

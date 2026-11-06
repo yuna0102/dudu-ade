@@ -25,6 +25,7 @@ function FlowDot({ segment, zoom }: { segment: Segment; zoom: number }): React.J
 /** Arrows drawn above the cards in board units; only the strokes and the selected link's controls take the pointer. */
 export function BoardLinksLayer({
   links,
+  names,
   rectFor,
   flows,
   draft,
@@ -36,6 +37,7 @@ export function BoardLinksLayer({
   onDelete
 }: {
   links: BoardLink[]
+  names?: Readonly<Record<string, string>>
   rectFor: (key: string) => BoardRect | null
   /** Sends seen in the last few seconds, by card key. */
   flows: BoardLinkFlow[]
@@ -135,7 +137,7 @@ export function BoardLinksLayer({
                   cx={segment.mid.x}
                   cy={segment.mid.y}
                   r={4 / zoom}
-                  fill={isLinkApplied(link) ? LINK_COLOR : 'var(--muted-foreground)'}
+                  fill={isLinkApplied(link, names) ? LINK_COLOR : 'var(--muted-foreground)'}
                 />
               ) : null}
               {link.label && !isSelected ? (
@@ -205,6 +207,7 @@ export function BoardLinksLayer({
         >
           <BoardLinkEditor
             link={selected}
+            names={names}
             onUpdate={(patch) => onUpdate(selected.id, patch)}
             onApply={() => onApply(selected)}
             onDelete={() => onDelete(selected.id)}

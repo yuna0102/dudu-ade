@@ -16,8 +16,9 @@ import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore } from './dudu-ade-store'
 import type { BoardTerminalMeta } from './use-board-terminals'
 
-const end = (terminal: BoardTerminal): LinkEnd => ({
-  name: boardTerminalTitle(terminal),
+const end = (terminal: BoardTerminal, names: BoardLayout['names']): LinkEnd => ({
+  // The recorded role name: a title can be whatever the agent last set it to.
+  name: names?.[terminal.key] ?? boardTerminalTitle(terminal),
   handle: terminal.handle,
   isChat: terminal.chat !== undefined,
   chatSessionId: terminal.chat?.sessionId
@@ -36,13 +37,19 @@ export function useBoardLinkRules(args: {
 
   const applyLink = useCallback(
     (link: BoardLink): void => {
+      const names = useDuduAdeStore.getState().board.names
       const from = terminalsByKey.get(link.from)
       const to = terminalsByKey.get(link.to)
       if (!from || !to) {
         toast(DUDU_ADE_COPY.linkEndsOffBoard)
         return
       }
-      const messages = ruleMessages(link, end(from), end(to), link.appliedFingerprint !== undefined)
+      const messages = ruleMessages(
+        link,
+        end(from, names),
+        end(to, names),
+        link.appliedFingerprint !== undefined
+      )
       if (!messages) {
         toast(DUDU_ADE_COPY.linkRuleEmpty)
         return
@@ -58,7 +65,7 @@ export function useBoardLinkRules(args: {
             toast(DUDU_ADE_COPY.linkSendFailed)
             return
           }
-          const fingerprint = linkFingerprint(link)
+          const fingerprint = linkFingerprint(link, names)
           useDuduAdeStore.getState().updateBoard((current) => ({
             links: current.links.map((entry) =>
               entry.id === link.id ? { ...entry, appliedFingerprint: fingerprint } : entry
@@ -90,6 +97,7 @@ export function useBoardLinkRules(args: {
         !receiver ||
         !shouldNudge({
           link,
+          names: board.names,
           before: previous.get(senderKey),
           now: next.get(senderKey),
           echoPending: echoes.current.has(senderKey),
@@ -101,9 +109,10 @@ export function useBoardLinkRules(args: {
       }
       lastNudge.current.set(nudgeKey, time)
       echoes.current.add(senderKey)
-      void sendToCard(sender, nudgeMessage(link.rule ?? '', end(sender), end(receiver))).catch(
-        () => undefined
-      )
+      void sendToCard(
+        sender,
+        nudgeMessage(link.rule ?? '', end(sender, board.names), end(receiver, board.names))
+      ).catch(() => undefined)
     }
     const consumed = [...echoes.current].filter(finished)
     for (const link of board.links) {
@@ -116,7 +125,7 @@ export function useBoardLinkRules(args: {
     for (const key of consumed) {
       echoes.current.delete(key)
     }
-  }, [meta, board.links, terminalsByKey])
+  }, [meta, board.links, board.names, terminalsByKey])
 
   return { applyLink }
 }

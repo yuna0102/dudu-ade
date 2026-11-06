@@ -182,6 +182,9 @@ const seed: RestoreSeed = {
   ],
   links: [{ from: 'UX', to: 'APP_dev', label: '코드 검수' }],
   areas: [{ name: '제품', color: '#6E48E5', rect: { x: 0, y: 0, w: 2000, h: 1000 } }],
+  assetCards: {},
+  assetPanels: {},
+  windows: [],
   notes: { 'note:n1': { kind: 'sticky', items: [] } },
   noteCards: { 'note:n1': { x: 1, y: 2, w: 280, h: 240 } }
 }
@@ -325,10 +328,10 @@ describe('reading the restore file', () => {
     expect(Object.keys(parsed.notes)).toEqual(['note:a'])
   })
 
-  it('refuses anything that is not a version 1 restore file', () => {
+  it('refuses anything that is not a known layout file', () => {
     expect(parseRestoreSeed('not json')).toBeNull()
     expect(parseRestoreSeed('[]')).toBeNull()
-    expect(parseRestoreSeed(JSON.stringify({ version: 2, source: 'x' }))).toBeNull()
+    expect(parseRestoreSeed(JSON.stringify({ version: 3, source: 'x' }))).toBeNull()
     expect(parseRestoreSeed(JSON.stringify({ version: 1 }))).toBeNull()
   })
 })

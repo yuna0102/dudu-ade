@@ -33,6 +33,9 @@ const v2: RestoreSeed = {
     { name: 'Loopit product', color: '#E5484D', rect: rect(2184) },
     { name: '개인 및 Figma', color: '#2F80ED', rect: rect(4408) }
   ],
+  assetCards: {},
+  assetPanels: {},
+  windows: [],
   notes: {},
   noteCards: {}
 }
@@ -186,9 +189,12 @@ describe('building the saved layout', () => {
     expect(text).not.toContain('Hidden')
   })
 
-  it('keeps links by name only when both ends are saved, areas with a rect, notes with their content and the view', () => {
+  it('keeps links by name only when both ends are saved, every area, notes with their content and the view', () => {
     expect(parsed.links).toEqual([{ from: 'IG', to: 'UX', label: '검수' }])
-    expect(parsed.areas).toEqual([{ name: '데스크', color: '#6E48E5', rect: rect(0) }])
+    expect(parsed.areas.map((area) => [area.name, area.rect])).toEqual([
+      ['데스크', rect(0)],
+      ['자동', null]
+    ])
     expect(parsed.notes['note:n'].items).toEqual([{ id: 'i', text: '할 일' }])
     expect(parsed.noteCards['note:n']).toEqual(geo(9, 9))
     expect(parsed.viewport).toEqual({ x: 1, y: 2, zoom: 0.5 })

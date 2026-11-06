@@ -1,7 +1,13 @@
 import type { CollectedAssetKind } from './dudu-ade-asset-kinds'
 
 /** Model a terminal's Claude Code session last answered with; null fields are unknown. */
-export type TerminalAgentModel = { model: string | null; effort: string | null }
+export type TerminalAgentModel = {
+  model: string | null
+  effort: string | null
+  /** The conversation the process reports, and the one it was resumed from; either names the role in desk.json. */
+  sessionId?: string
+  resumeId?: string
+}
 
 /** One terminal sent input to another (runtime handles), at host time in ms. */
 export type TerminalHandoff = { from: string; to: string; at: number }
