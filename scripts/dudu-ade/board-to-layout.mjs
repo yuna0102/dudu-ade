@@ -2,7 +2,7 @@
 // Turns a board copied out of the app (board-v2.json) into the layout file the app opens with (version 2).
 //
 //   node scripts/dudu-ade/board-to-layout.mjs --board <board-v2.json> --desk <desk.json> \
-//     --live "Operation,앱 기획,UX" --rename "Loopit 데스크=Operation" --out <board-layout.json>
+//     --live "Operation,앱 기획,UX" --rename "기존이름=새이름" --out <board-layout.json>
 //
 // --live     windows that exist now; every other card is dead and stays out
 // --rename   a name recorded from a title, corrected to the role (repeatable)

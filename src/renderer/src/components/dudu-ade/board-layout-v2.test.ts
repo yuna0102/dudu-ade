@@ -149,11 +149,7 @@ describe('window names', () => {
 
   it('prefers the role from the conversation, then the pane title, then the tab title', () => {
     const names = cardIdentities(
-      [
-        terminal('a', 'Loopit 데스크', 'conv-op'),
-        terminal('b', 'QA', 'unknown'),
-        terminal('c', null)
-      ],
+      [terminal('a', 'Desk A', 'conv-op'), terminal('b', 'QA', 'unknown'), terminal('c', null)],
       () => '탭',
       {},
       {},
@@ -178,7 +174,7 @@ describe('window names', () => {
   })
 
   it('corrects a recorded name from the desk, but a title never replaces a role', () => {
-    const start = board({ cards: { a: geo(1) }, names: { a: 'Loopit 데스크' } })
+    const start = board({ cards: { a: geo(1) }, names: { a: 'Desk A' } })
     const fixed = recordIdentities(start, [{ key: 'a', name: 'Operation', fromDesk: true }], NOW)
     expect(fixed.names?.a).toBe('Operation')
     const kept = recordIdentities(fixed, [{ key: 'a', name: '전략기획 역할 설정' }], NOW)
@@ -436,7 +432,7 @@ describe('the version 2 layout file', () => {
       terminals,
       live(['a', 'UX'], ['b', 'QA'], ['c', 'IG'], ['nameless', null]),
       {
-        tabTitleOf: (key) => (key === 'a' ? 'Loopit product' : null),
+        tabTitleOf: (key) => (key === 'a' ? 'Desk B' : null),
         sessionIdOf: (terminal) => (terminal.key === 'c' ? 'conv' : null)
       }
     )
@@ -444,7 +440,7 @@ describe('the version 2 layout file', () => {
       name: 'UX',
       surface: 'terminal',
       sessionId: null,
-      tabTitle: 'Loopit product',
+      tabTitle: 'Desk B',
       neighbors: ['QA'],
       cwd: '/p',
       open: true

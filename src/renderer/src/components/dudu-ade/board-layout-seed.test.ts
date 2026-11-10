@@ -22,15 +22,15 @@ const v2: RestoreSeed = {
   chatSessions: { 'conv-ig': 'IG' },
   aliases: { Code_review: ['Code review'], '서브 프로젝트': ['개인 일상 에이전트 설정'] },
   cards: [
-    { name: 'IG', geometry: geo(0), area: 'Loopit 데스크' },
-    { name: 'Strategy', geometry: geo(672), area: 'Loopit 데스크' },
-    { name: 'Code_review', geometry: geo(3568), area: 'Loopit product' },
+    { name: 'IG', geometry: geo(0), area: 'Desk A' },
+    { name: 'Strategy', geometry: geo(672), area: 'Desk A' },
+    { name: 'Code_review', geometry: geo(3568), area: 'Desk B' },
     { name: '서브 프로젝트', geometry: geo(5120), area: '개인 및 Figma' }
   ],
   links: [],
   areas: [
-    { name: 'Loopit 데스크', color: '#6E48E5', rect: rect(-40) },
-    { name: 'Loopit product', color: '#E5484D', rect: rect(2184) },
+    { name: 'Desk A', color: '#6E48E5', rect: rect(-40) },
+    { name: 'Desk B', color: '#E5484D', rect: rect(2184) },
     { name: '개인 및 Figma', color: '#2F80ED', rect: rect(4408) }
   ],
   assetCards: {},
@@ -46,7 +46,7 @@ describe('a newer restore file after an older one', () => {
     categories: [
       {
         id: 'old',
-        name: 'Loopit 데스크',
+        name: 'Desk A',
         color: '#8E8C99',
         anchor: { x: 0, y: 0 },
         rect: rect(-673)
@@ -61,7 +61,7 @@ describe('a newer restore file after an older one', () => {
     const next = applyRestore(v1Done, v2, live(['ig', 'IG'], ['strat', 'Strategy']))!
     expect(next.cards.ig.x).toBe(0)
     expect(next.cards.strat.x).toBe(672)
-    const desk = next.categories.find((category) => category.name === 'Loopit 데스크')!
+    const desk = next.categories.find((category) => category.name === 'Desk A')!
     expect(desk.id).toBe('old')
     expect(desk.rect).toEqual(rect(-40))
     expect(desk.color).toBe('#6E48E5')
@@ -73,7 +73,7 @@ describe('a newer restore file after an older one', () => {
     const placed = { ...v1Done, cards: { ...v1Done.cards, ig: geo(55, 0, { placed: true }) } }
     const next = applyRestore(placed, v2, live(['ig', 'IG'], ['strat', 'Strategy']))!
     expect(next.cards.ig.x).toBe(55)
-    const desk = next.categories.find((category) => category.name === 'Loopit 데스크')!
+    const desk = next.categories.find((category) => category.name === 'Desk A')!
     expect(next.categoryOf.strat).toBe(desk.id)
   })
 

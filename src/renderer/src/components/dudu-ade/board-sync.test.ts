@@ -7,11 +7,11 @@ describe('board terminal sync', () => {
   it('auto-classifies by name, lays out once, then leaves the user layout alone', () => {
     const board = emptyBoardLayout()
     const update = syncBoardTerminals(board, [
-      { key: 'w::t1::a', categoryName: 'Loopit 데스크' },
-      { key: 'w::t1::b', categoryName: 'Loopit 데스크' },
+      { key: 'w::t1::a', categoryName: 'Desk A' },
+      { key: 'w::t1::b', categoryName: 'Desk A' },
       { key: 'w::t2::a', categoryName: '헤드' }
     ])
-    expect(update?.categories?.map((category) => category.name)).toEqual(['Loopit 데스크', '헤드'])
+    expect(update?.categories?.map((category) => category.name)).toEqual(['Desk A', '헤드'])
     const desk = update!.categories![0].id
     expect(update!.categoryOf!['w::t1::a']).toBe(desk)
     expect(update!.categoryOf!['w::t1::b']).toBe(desk)
@@ -19,7 +19,7 @@ describe('board terminal sync', () => {
     expect(update!.arrangePending).toBe(false)
 
     const settled = { ...board, ...update! }
-    expect(syncBoardTerminals(settled, [{ key: 'w::t1::a', categoryName: 'Loopit 데스크' }])).toBeNull()
+    expect(syncBoardTerminals(settled, [{ key: 'w::t1::a', categoryName: 'Desk A' }])).toBeNull()
   })
 
   it('waits for tab names before the first layout and respects a terminal the user unfiled', () => {
