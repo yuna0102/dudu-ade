@@ -184,6 +184,9 @@ export const DUDU_ADE_COPY = {
   add: '추가',
   newCategory: '새 카테고리',
   addTerminal: '터미널 추가',
+  newTerminal: '새 터미널 만들기',
+  newTerminalNoWorkspace:
+    '열려 있는 작업 공간이 없어 터미널을 만들 수 없습니다. 작업 공간을 먼저 선택해 주세요.',
   addOffBoard: '보드에 없는 창 추가',
   cards: '카드',
   layoutPresets: '레이아웃 프리셋',

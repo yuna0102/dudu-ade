@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
+import { createBrowserUuid } from '@/lib/browser-uuid'
 import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import {
   TERMINAL_CARD_SIZE,
@@ -334,6 +335,40 @@ export function InfiniteBoard(): React.JSX.Element {
     setTimeout(() => useDuduAdeStore.getState().focusCard(key), 0)
   }
 
+  // A new terminal is a real tab in the active workspace; its card appears once the runtime lists it.
+  const [pendingTabId, setPendingTabId] = useState<string | null>(null)
+  const createNewTerminal = (): void => {
+    const state = useAppStore.getState()
+    const worktreeId = state.activeWorktreeId
+    if (!worktreeId) {
+      toast.error(DUDU_ADE_COPY.newTerminalNoWorkspace)
+      return
+    }
+    const tabId = createBrowserUuid()
+    state.createTab(worktreeId, undefined, undefined, { id: tabId })
+    state.setActiveTabType('terminal', worktreeId)
+    setPendingTabId(tabId)
+  }
+  useEffect(() => {
+    if (!pendingTabId) {
+      return
+    }
+    const created = terminals.find((terminal) => terminal.tabId === pendingTabId)
+    if (created) {
+      setPendingTabId(null)
+      addTerminalToBoard(created.key)
+      return
+    }
+    const poll = setInterval(refresh, 700)
+    const giveUp = setTimeout(() => setPendingTabId(null), 15_000)
+    return () => {
+      clearInterval(poll)
+      clearTimeout(giveUp)
+    }
+    // addTerminalToBoard only reads the latest board; running when the list changes is enough.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingTabId, terminals, refresh])
+
   const offBoardTerminals = terminals.filter((terminal) => !liveKeys.includes(terminal.key))
   const addAllOffBoard = (): void => {
     const list = terminals.map((terminal) => ({
@@ -479,6 +514,7 @@ export function InfiniteBoard(): React.JSX.Element {
               createCategory(DUDU_ADE_COPY.newCategory, { x: center.x - 180, y: center.y - 80 })
             }}
             onAddTerminal={addTerminalToBoard}
+            onNewTerminal={createNewTerminal}
             onAddAllOffBoard={addAllOffBoard}
             onAddNote={(kind, note) => {
               const center = screenCenterPoint()

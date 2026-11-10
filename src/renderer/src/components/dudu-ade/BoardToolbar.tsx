@@ -96,6 +96,7 @@ export function BoardToolbar({
   onZoomBy,
   onCreateCategory,
   onAddTerminal,
+  onNewTerminal,
   onAddAllOffBoard,
   onAddNote,
   onPreset,
@@ -127,6 +128,7 @@ export function BoardToolbar({
   onZoomBy: (factor: number) => void
   onCreateCategory: () => void
   onAddTerminal: (key: string) => void
+  onNewTerminal: () => void
   onAddAllOffBoard: () => void
   onAddNote: (kind: BoardNoteKind, note?: Partial<BoardNote>) => string
   onPreset: (preset: LayoutPreset) => void
@@ -221,6 +223,10 @@ export function BoardToolbar({
           <DropdownMenuItem onSelect={onCreateCategory}>
             <FolderPlus />
             {DUDU_ADE_COPY.newCategory}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onNewTerminal}>
+            <SquareTerminal />
+            {DUDU_ADE_COPY.newTerminal}
           </DropdownMenuItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger disabled={offBoardTerminals.length === 0}>
