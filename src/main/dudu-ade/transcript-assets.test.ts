@@ -74,11 +74,13 @@ describe('refsInLine', () => {
     )
   })
 
-  it('drops agent memory and personal paths', () => {
+  it('drops agent memory and excluded folders', () => {
+    vi.stubEnv('DUDU_ADE_EXCLUDE_DIRS', '/Users/x/private,/Users/x/vault/notes')
     expect(refsInLine(Buffer.from(write('/Users/x/.claude/projects/m/MEMORY.md')))).toEqual([])
-    expect(refsInLine(Buffer.from(write('/Users/x/.claude-yuna/a.md')))).toEqual([])
-    expect(refsInLine(Buffer.from(write('/Users/x/projects/personal-agent/a.md')))).toEqual([])
-    expect(refsInLine(Buffer.from(write('/Users/x/memory-vault/개인/a.md')))).toEqual([])
+    expect(refsInLine(Buffer.from(write('/Users/x/.claude-other/a.md')))).toEqual([])
+    expect(refsInLine(Buffer.from(write('/Users/x/private/a.md')))).toEqual([])
+    expect(refsInLine(Buffer.from(write('/Users/x/vault/notes/a.md')))).toEqual([])
+    vi.unstubAllEnvs()
   })
 
   it('reads artifact links from conversation lines but not the system prompt or a listing', () => {
@@ -100,9 +102,11 @@ describe('refsInLine', () => {
 
 describe('isPersonalCwd', () => {
   it('matches the folder and below only', () => {
-    expect(isPersonalCwd('/h/projects/personal-agent', '/h')).toBe(true)
-    expect(isPersonalCwd('/h/projects/personal-agent/sub', '/h')).toBe(true)
-    expect(isPersonalCwd('/h/projects/personal-agent-2', '/h')).toBe(false)
+    const dirs = ['/h/projects/private']
+    expect(isPersonalCwd('/h/projects/private', dirs)).toBe(true)
+    expect(isPersonalCwd('/h/projects/private/sub', dirs)).toBe(true)
+    expect(isPersonalCwd('/h/projects/private-2', dirs)).toBe(false)
+    expect(isPersonalCwd('/h/projects/private', [])).toBe(false)
   })
 })
 

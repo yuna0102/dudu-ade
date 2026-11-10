@@ -6,6 +6,7 @@
 //
 // --live     windows that exist now; every other card is dead and stays out
 // --rename   a name recorded from a title, corrected to the role (repeatable)
+// --roles-dir  optional folder name holding one subfolder per role, so a card can be matched by its folder
 // --out      replaced after the old file is kept as board-layout-MMDD-HHMM.json beside it
 import { copyFile, readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -32,10 +33,14 @@ export function parseArgs(argv) {
 }
 
 const isTerminalKey = (key) => !key.startsWith('note:') && !key.startsWith('asset:')
-const roleFolder = (key) => /\/loopit_agent\/([^/:]+)::/.exec(key)?.[1]
+// Only when --roles-dir names the folder that holds one subfolder per role (a card's key ends in .../<folder>/<role>::...).
+const roleFolder = (key, rolesDir) =>
+  rolesDir
+    ? new RegExp(`/${rolesDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/([^/:]+)::`).exec(key)?.[1]
+    : undefined
 
 /** The one card for each live window: a recorded name first, then the role folder the card runs in. */
-export function resolveCards(board, live, rename) {
+export function resolveCards(board, live, rename, rolesDir) {
   const hidden = new Set(board.hiddenKeys)
   const seen = (key) => board.seenAt?.[key] ?? 0
   const keyOf = {}
@@ -45,7 +50,7 @@ export function resolveCards(board, live, rename) {
       const recorded = board.names?.[key]
       return recorded !== undefined && (rename[recorded] ?? recorded) === name
     })
-    const byFolder = keys.filter((key) => roleFolder(key) === name && !board.names?.[key])
+    const byFolder = keys.filter((key) => roleFolder(key, rolesDir) === name && !board.names?.[key])
     const linked = byFolder.filter((key) =>
       board.links.some((link) => link.from === key || link.to === key)
     )
@@ -85,9 +90,9 @@ export function windowsFromDesk(desk, live) {
   })
 }
 
-export function boardToLayout({ workspaces, desk, live, rename, source }) {
+export function boardToLayout({ workspaces, desk, live, rename, source, rolesDir }) {
   const board = workspaces.boards.find((entry) => entry.id === workspaces.activeId)
-  const keyOf = resolveCards(board, live, rename)
+  const keyOf = resolveCards(board, live, rename, rolesDir)
   const nameOf = new Map(Object.entries(keyOf).map(([name, key]) => [key, name]))
   const plain = ({ placed: _placed, ...geometry }) => geometry
   const category = (key) => board.categories.find((entry) => entry.id === board.categoryOf[key])
@@ -173,6 +178,7 @@ async function main() {
     desk,
     live: args.live,
     rename: args.rename,
+    rolesDir: args['roles-dir'],
     source: `board-layout ${args.source ?? now.toISOString()}`
   })
   const missing = args.live.filter((name) => !layout.cards.some((card) => card.name === name))

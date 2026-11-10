@@ -31,7 +31,9 @@ describe('terminal agent models', () => {
   })
 
   it('maps a cwd to the Claude Code project folder name', () => {
-    expect(claudeProjectDirName('/Users/me/projects/houme_agent/a.b')).toBe('-Users-me-projects-houme-agent-a-b')
+    expect(claudeProjectDirName('/Users/me/projects/houme_agent/a.b')).toBe(
+      '-Users-me-projects-houme-agent-a-b'
+    )
   })
 
   it('takes the newest real assistant model from a log tail', () => {

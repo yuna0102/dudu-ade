@@ -16,6 +16,7 @@ import type {
 } from '../../shared/dudu-ade-terminal-models'
 import { bashOutputPaths } from '../../shared/dudu-ade-bash-targets'
 import { claudeProjectDirName, type ClaudePane } from './terminal-agent-models'
+import { excludedDirs, isExcludedPath } from './user-paths'
 
 const CHUNK_BYTES = 1024 * 1024
 // A longer line is a pasted image or a giant tool result, never a Write worth the memory.
@@ -26,20 +27,23 @@ const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'Artifact'])
 const SESSION_ID = /^[0-9a-fA-F-]{8,64}$/
 // Only the work account's folder is ever read; the personal account has its own config folder.
 const workConfigDir = (): string => join(homedir(), '.claude')
-// Agent memory and the personal account's folders are not work products.
-const NOT_ASSET_PATH =
-  /\/\.claude(?:-[^/]*)?\/|\/memory-vault\/개인|\/projects\/personal-agent(?:\/|$)/
+// Agent memory is never a work product, and neither is anything under a folder the user excluded.
+const AGENT_MEMORY_PATH = /\/\.claude(?:-[^/]*)?\//
+const NOT_ASSET_PATH = {
+  test: (path: string): boolean => AGENT_MEMORY_PATH.test(path) || isExcludedPath(path)
+}
 
 type LogState = { mtimeMs: number; size: number; offset: number; refs: TranscriptAssetRef[] }
 
-export function isPersonalCwd(cwd: string, home = homedir()): boolean {
-  const personal = join(home, 'projects', 'personal-agent')
-  return cwd === personal || cwd.startsWith(`${personal}/`)
+export function isPersonalCwd(cwd: string, dirs = excludedDirs()): boolean {
+  return isExcludedPath(cwd, dirs)
 }
 
-function isPersonalProjectDir(name: string, home = homedir()): boolean {
-  const personal = claudeProjectDirName(join(home, 'projects', 'personal-agent'))
-  return name === personal || name.startsWith(`${personal}-`)
+function isPersonalProjectDir(name: string, dirs = excludedDirs()): boolean {
+  return dirs.some((dir) => {
+    const excluded = claudeProjectDirName(dir)
+    return name === excluded || name.startsWith(`${excluded}-`)
+  })
 }
 
 export type LineRef = TranscriptAssetRef & {

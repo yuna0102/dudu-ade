@@ -1,11 +1,10 @@
 import { lstat, readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { deskFile } from './user-paths'
 
 const MAX_DESK_BYTES = 1024 * 1024
 
 /** The only file this reads; the renderer gets just the table, never a path or the rest of the file. */
-export const DESK_FILE = join(homedir(), 'projects', 'loopit_agent', 'desk.json')
+export const DESK_FILE = deskFile()
 
 /** Conversation id to role name; anything malformed is skipped and a foreign file gives an empty table. */
 export function parseDeskSessionNames(text: string): Record<string, string> {

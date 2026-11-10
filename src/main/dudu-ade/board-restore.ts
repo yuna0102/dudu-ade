@@ -1,20 +1,14 @@
 import { lstat, readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
+import { outRoot } from './user-paths'
 import { DESK_FILE, readDeskSessionNames } from './desk-session-names'
 import { readLayoutText, saveLayoutText } from './board-layout-file'
 
 const MAX_SEED_BYTES = 2 * 1024 * 1024
 
 /** The only file this reads: a restore layout the user made, at a fixed place. The renderer cannot name a path. */
-export const BOARD_RESTORE_FILE = join(
-  homedir(),
-  'projects',
-  '_out',
-  'dudu-ade',
-  'board-restore-1105.json'
-)
+export const BOARD_RESTORE_FILE = join(outRoot(), 'dudu-ade', 'board-restore-1105.json')
 
 /** The file's text, or null when it is missing, a link, not a plain file or too large. */
 export async function readRestoreSeedText(path: string): Promise<string | null> {
@@ -35,7 +29,7 @@ export async function readRestoreSeedText(path: string): Promise<string | null> 
  */
 export function boardLayoutFolder(): string {
   return app.isPackaged
-    ? join(homedir(), 'projects', '_out', 'dudu-ade')
+    ? join(outRoot(), 'dudu-ade')
     : join(app.getPath('userData'), 'board-layout')
 }
 

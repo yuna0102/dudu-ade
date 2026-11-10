@@ -1,6 +1,6 @@
 import { readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { outRoot } from './user-paths'
 import { dirname, join } from 'node:path'
 import { app, dialog, ipcMain } from 'electron'
 import type {
@@ -21,7 +21,6 @@ const WALK_DEPTH = 4
 const WALK_FILE_LIMIT = 2000
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'out', 'build'])
 
-const outRoot = (): string => join(homedir(), 'projects', '_out')
 const approvedFile = (): string => join(app.getPath('userData'), 'dudu-ade-board-markdown.json')
 
 /** Files the user chose keep working after a restart, so the choice is kept in the main process. */

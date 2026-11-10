@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
+import { outRoot } from './user-paths'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ipcMain, net, protocol } from 'electron'
@@ -218,9 +219,9 @@ export function registerArtifactPageHandlers(): void {
     if (typeof page !== 'string' || !page.startsWith('/') || !/\.html?$/i.test(page)) {
       return null
     }
-    const outRoot = join(homedir(), 'projects', '_out')
-    const text = await readFile(join(outRoot, 'INDEX.md'), 'utf8').catch(() => '')
-    return findArtifactTwin(page, outRoot, parseOutIndex(text))
+    const root = outRoot()
+    const text = await readFile(join(root, 'INDEX.md'), 'utf8').catch(() => '')
+    return findArtifactTwin(page, root, parseOutIndex(text))
   })
   ipcMain.handle('duduAde:artifactFormInfo', async (_event, page: unknown, allow: unknown) => {
     if (typeof page !== 'string' || !page.startsWith('/') || !/\.html?$/i.test(page)) {
