@@ -72,6 +72,42 @@ export function localPageCandidates(entry: OutIndexEntry, outRoot: string): stri
   ].map((path) => `${outRoot}/${path}`)
 }
 
+const DATE = /^(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})\/(\d{1,2})|(\d{2})(\d{2}))(?=\s|$)\s*/
+
+/** MMDD from 1211, 12/11 or 2026-12-11, and the text after it; null when the text does not start with a date. */
+export function leadingDate(text: string): { date: string; rest: string } | null {
+  const match = DATE.exec(text)
+  if (!match) {
+    return null
+  }
+  const month = match[2] ?? match[4] ?? match[6]
+  const day = match[3] ?? match[5] ?? match[7]
+  return { date: `${month.padStart(2, '0')}${day.padStart(2, '0')}`, rest: text.slice(match[0].length) }
+}
+
+/**
+ * One dated line of the index: a table row (| date | name | link | local | memo |) or a list line
+ * (- date name | link | local | memo). Anything else is null.
+ */
+function indexRow(line: string): { date: string; name: string; link: string; local: string } | null {
+  const trimmed = line.trim()
+  if (trimmed.startsWith('|')) {
+    const cells = trimmed.split('|').map((cell) => cell.trim())
+    const dated = leadingDate(cells[1] ?? '')
+    return cells.length >= 6 && dated && !dated.rest
+      ? { date: dated.date, name: cells[2], link: cells[3], local: cells[4] }
+      : null
+  }
+  if (!trimmed.startsWith('- ') || !trimmed.includes('|')) {
+    return null
+  }
+  const cells = trimmed.slice(2).split('|').map((cell) => cell.trim())
+  const dated = leadingDate(cells[0])
+  return dated && dated.rest
+    ? { date: dated.date, name: dated.rest, link: cells[1] ?? '', local: cells[2] ?? '' }
+    : null
+}
+
 /** Reads the results table in _out/INDEX.md, newest first; anything that is not a dated row is skipped. */
 export function parseOutIndex(text: string): OutIndexEntry[] {
   const entries: OutIndexEntry[] = []
@@ -81,19 +117,18 @@ export function parseOutIndex(text: string): OutIndexEntry[] {
       section = line.slice(3).trim()
       continue
     }
-    const cells = line.split('|').map((cell) => cell.trim())
-    // A row splits into: '', date, name, artifact, local, memo, ''
-    if (cells.length < 6 || !/^\d{4}$/.test(cells[1])) {
+    const row = indexRow(line)
+    if (!row) {
       continue
     }
     entries.push({
-      date: cells[1],
+      date: row.date,
       section,
-      name: cells[2],
-      artifactUrl: ARTIFACT_URL.exec(cells[3])?.[0] ?? null,
-      localHtml: localHtmlOf(cells[4]),
-      localMarkdown: localMarkdownOf(cells[4]),
-      localFolder: localFolderOf(cells[4])
+      name: row.name,
+      artifactUrl: ARTIFACT_URL.exec(row.link)?.[0] ?? null,
+      localHtml: localHtmlOf(row.local),
+      localMarkdown: localMarkdownOf(row.local),
+      localFolder: localFolderOf(row.local)
     })
   }
   return entries

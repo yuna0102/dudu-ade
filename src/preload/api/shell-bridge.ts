@@ -1,4 +1,5 @@
 import type { SkillSummary } from '../../shared/dudu-ade-skills'
+import type { AgentActivity, CodeFileRead, GitGraph } from '../../shared/dudu-ade-code-board'
 import type { RepoIconPickResult } from '../../shared/repo-icon-pick-failure-copy'
 import { ipcRenderer } from 'electron'
 import type {
@@ -164,5 +165,14 @@ export const shellApi = {
     ipcRenderer.invoke('duduAde:designBoard', description),
 
   duduAdeSkillSummaries: (): Promise<Record<string, SkillSummary>> =>
-    ipcRenderer.invoke('duduAde:skillSummaries')
+    ipcRenderer.invoke('duduAde:skillSummaries'),
+
+  duduAdeAgentActivity: (): Promise<AgentActivity[]> => ipcRenderer.invoke('duduAde:agentActivity'),
+
+  duduAdeGitGraph: (repo: string): Promise<GitGraph> => ipcRenderer.invoke('duduAde:gitGraph', repo),
+
+  duduAdePickCodeFile: (): Promise<string | null> => ipcRenderer.invoke('duduAde:pickCodeFile'),
+
+  duduAdeReadCodeFile: (path: string): Promise<CodeFileRead> =>
+    ipcRenderer.invoke('duduAde:readCodeFile', path)
 } satisfies PreloadApi['shell']

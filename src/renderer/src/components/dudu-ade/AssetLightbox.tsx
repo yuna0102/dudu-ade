@@ -103,12 +103,7 @@ export function AssetLightbox(): React.JSX.Element | null {
         {asset.kind === 'artifact-link' ? (
           <BoardArtifactWebview
             url={asset.location}
-            onTitle={(title) => {
-              const store = useDuduAdeStore.getState()
-              if (!store.board.assetMeta?.[asset.id]?.name) {
-                store.setAssetMeta(asset.id, { name: title })
-              }
-            }}
+            onTitle={(title) => useDuduAdeStore.getState().setAssetTitle(asset.id, title)}
           />
         ) : (
           <div className="min-h-0 flex-1" data-board-card-body>

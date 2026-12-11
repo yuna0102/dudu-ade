@@ -25,6 +25,30 @@ export function filterSkills(
   })
 }
 
+/** The search field at the top of the instruction and skill lists. */
+export function SearchBox({
+  value,
+  onChange,
+  placeholder
+}: {
+  value: string
+  onChange: (value: string) => void
+  placeholder: string
+}): React.JSX.Element {
+  return (
+    <div className="mb-2 flex h-8 items-center gap-1.5 rounded-md border border-border px-2 focus-within:border-ring">
+      <Search className="size-3.5 shrink-0 text-muted-foreground" />
+      <input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+      />
+    </div>
+  )
+}
+
 /** Skills grouped by category, each with a one-line Korean summary, and a search box on top. */
 export function SkillList({
   files,
@@ -59,16 +83,7 @@ export function SkillList({
   return (
     <>
       <div className="sticky top-0 z-10 mb-2 bg-background pb-1">
-        <div className="flex h-8 items-center gap-1.5 rounded-md border border-border px-2 focus-within:border-ring">
-          <Search className="size-3.5 shrink-0 text-muted-foreground" />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="스킬 이름이나 설명으로 검색"
-            aria-label="스킬 검색"
-            className="min-w-0 flex-1 bg-transparent text-xs outline-none"
-          />
-        </div>
+        <SearchBox value={query} onChange={setQuery} placeholder="스킬 이름이나 설명으로 검색" />
         {loading ? (
           <div className="mt-1 flex items-center gap-1 px-1 text-2xs text-muted-foreground">
             <Loader2 className="size-3 animate-spin" />

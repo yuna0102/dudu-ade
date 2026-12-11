@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link2, Loader2 } from 'lucide-react'
 import { BoardArtifactWebview } from './BoardArtifactWebview'
+import { useDuduAdeStore } from './dudu-ade-store'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 
 /** The id in claude.ai/artifact/<id> or .../public/artifacts/<id>; null for any other address. */
@@ -25,7 +26,14 @@ const CAPTURE_TIMEOUT_MS = 40_000
 const MAKING = '미리보기 만드는 중'
 
 /** A saved screenshot of the artifact; made once in a hidden-size live page, then reused. */
-export function ArtifactThumb({ url }: { url: string }): React.JSX.Element {
+export function ArtifactThumb({
+  url,
+  assetId
+}: {
+  url: string
+  /** Where the page title goes once the hidden page reports it. */
+  assetId?: string
+}): React.JSX.Element {
   const id = artifactIdOf(url)
   const [src, setSrc] = useState<string | null>(null)
   const [phase, setPhase] = useState<'checking' | 'waiting' | 'capturing' | 'done' | 'failed'>(
@@ -109,6 +117,7 @@ export function ArtifactThumb({ url }: { url: string }): React.JSX.Element {
         >
           <BoardArtifactWebview
             url={url}
+            onTitle={(title) => assetId && useDuduAdeStore.getState().setAssetTitle(assetId, title)}
             onSettled={(contentsId) => {
               void window.api.shell.duduAdeCaptureArtifactThumb?.(contentsId, id).then((shot) => {
                 if (shot) {

@@ -1,4 +1,5 @@
 import type { SkillSummary } from '../../shared/dudu-ade-skills'
+import type { AgentActivity, CodeFileRead, GitGraph } from '../../shared/dudu-ade-code-board'
 import type { RepoIconPickResult } from '../../shared/repo-icon-pick-failure-copy'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { ShellPathExistence } from '../../shared/path-existence-batch'
@@ -104,4 +105,11 @@ export type ShellApi = {
   duduAdeDesignBoard?: (description: string) => Promise<{ plan?: unknown; error?: string }>
   /** Korean one-line summary and category per installed skill (cached; the model is asked only for new ones). */
   duduAdeSkillSummaries?: () => Promise<Record<string, SkillSummary>>
+  /** Files each Claude window and its sub-agents changed in the last half hour, by repository and branch. */
+  duduAdeAgentActivity?: () => Promise<AgentActivity[]>
+  /** Recent commits across branches (100) and PRs, for the git flow card. */
+  duduAdeGitGraph?: (repo: string) => Promise<GitGraph>
+  duduAdePickCodeFile?: () => Promise<string | null>
+  /** Read-only text of a code file inside an open project, the results folder, or one the user picked. */
+  duduAdeReadCodeFile?: (path: string) => Promise<CodeFileRead>
 }

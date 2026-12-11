@@ -57,6 +57,9 @@ export type DuduAdeState = {
   workspaces: BoardWorkspaces
   board: BoardLayout
   assets: CollectedAsset[]
+  /** Page titles of artifact links, read when a page opens; shared by every board. */
+  assetTitles: Record<string, string>
+  setAssetTitle: (assetId: string, title: string) => void
   dock: AssetDockState
   previewAssetId: string | null
   focusRequest: FocusRequest | null

@@ -2,6 +2,9 @@ import { registerAgentInstructionHandlers } from './agent-instructions'
 import { registerArtifactThumbHandlers } from './artifact-thumbs'
 import { registerBoardAiHandler } from './board-ai'
 import { registerSkillSummaryHandler } from './skill-summaries'
+import { registerAgentActivityHandler } from './agent-activity'
+import { registerCodeFileHandlers } from './code-files'
+import { registerGitGraphHandler } from './git-graph'
 import { execFile } from 'node:child_process'
 import { open, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -211,6 +214,9 @@ export function registerDuduAdeHandlers(getProjectRoots: () => string[] = () => 
   registerArtifactThumbHandlers()
   registerBoardAiHandler()
   registerSkillSummaryHandler()
+  registerAgentActivityHandler(readClaudePanes)
+  registerGitGraphHandler()
+  registerCodeFileHandlers(getProjectRoots)
   registerBoardRestoreHandler()
   registerTranscriptAssetHandlers(readClaudePanes)
   registerArtifactPageHandlers()

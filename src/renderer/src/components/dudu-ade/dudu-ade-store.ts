@@ -34,6 +34,7 @@ export type {
 
 const ASSETS_STORAGE_KEY = 'dudu-ade:assets:v1'
 const DOCK_STORAGE_KEY = 'dudu-ade:dock:v1'
+const ASSET_TITLES_STORAGE_KEY = 'dudu-ade:asset-titles:v1'
 // Conversation history brings a window's whole past; roughly 2MB of localStorage at this count.
 const MAX_ASSETS = 5000
 
@@ -118,6 +119,20 @@ export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
   workspaces: initialWorkspaces,
   board: activeBoard(initialWorkspaces),
   assets: readPersistedJson<CollectedAsset[]>(ASSETS_STORAGE_KEY, [], Array.isArray),
+  assetTitles: readPersistedJson<Record<string, string>>(
+    ASSET_TITLES_STORAGE_KEY,
+    {},
+    (value) => !!value && typeof value === 'object' && !Array.isArray(value)
+  ),
+  setAssetTitle: (assetId, title) =>
+    set((state) => {
+      if (state.assetTitles[assetId] === title) {
+        return {}
+      }
+      const assetTitles = { ...state.assetTitles, [assetId]: title.slice(0, 120) }
+      writePersistedJsonSoon(ASSET_TITLES_STORAGE_KEY, assetTitles)
+      return { assetTitles }
+    }),
   dock: readPersistedJson<AssetDockState>(
     DOCK_STORAGE_KEY,
     { open: true, width: 320, pinnedIds: [], seenAt: Date.now() },
