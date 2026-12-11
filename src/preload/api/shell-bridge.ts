@@ -1,3 +1,4 @@
+import type { SkillSummary } from '../../shared/dudu-ade-skills'
 import type { RepoIconPickResult } from '../../shared/repo-icon-pick-failure-copy'
 import { ipcRenderer } from 'electron'
 import type {
@@ -11,6 +12,8 @@ import type { PreloadApi } from '../api-types'
 import type {
   BoardMarkdownRead,
   BoardMarkdownWrite,
+  AgentInstructionFile,
+  AgentToolStatus,
   RecentMarkdown,
   TerminalAgentModel,
   TerminalHandoff,
@@ -133,5 +136,33 @@ export const shellApi = {
     path: string
     content: string
     expectedMtime: number
-  }): Promise<BoardMarkdownWrite> => ipcRenderer.invoke('duduAde:writeMarkdown', args)
+  }): Promise<BoardMarkdownWrite> => ipcRenderer.invoke('duduAde:writeMarkdown', args),
+
+  duduAdeAgentInstructions: (): Promise<AgentInstructionFile[]> =>
+    ipcRenderer.invoke('duduAde:agentInstructions'),
+
+  duduAdeAgentSkills: (): Promise<AgentInstructionFile[]> => ipcRenderer.invoke('duduAde:agentSkills'),
+
+  duduAdeAgentTools: (): Promise<AgentToolStatus[]> => ipcRenderer.invoke('duduAde:agentTools'),
+
+  duduAdeReadInstruction: (path: string): Promise<BoardMarkdownRead> =>
+    ipcRenderer.invoke('duduAde:readInstruction', path),
+
+  duduAdeWriteInstruction: (args: {
+    path: string
+    content: string
+    expectedMtime: number | null
+  }): Promise<BoardMarkdownWrite> => ipcRenderer.invoke('duduAde:writeInstruction', args),
+
+  duduAdeArtifactThumb: (id: string): Promise<string | null> =>
+    ipcRenderer.invoke('duduAde:artifactThumb', id),
+
+  duduAdeCaptureArtifactThumb: (contentsId: number, id: string): Promise<string | null> =>
+    ipcRenderer.invoke('duduAde:captureArtifactThumb', contentsId, id),
+
+  duduAdeDesignBoard: (description: string): Promise<{ plan?: unknown; error?: string }> =>
+    ipcRenderer.invoke('duduAde:designBoard', description),
+
+  duduAdeSkillSummaries: (): Promise<Record<string, SkillSummary>> =>
+    ipcRenderer.invoke('duduAde:skillSummaries')
 } satisfies PreloadApi['shell']

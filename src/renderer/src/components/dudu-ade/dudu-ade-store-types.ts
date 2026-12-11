@@ -1,3 +1,4 @@
+import type { BoardKind, TemplatePlan, TemplateWorktree } from './board-templates'
 import type { FormAllow } from './asset-meta'
 import type { TerminalAgentModel } from '../../../../shared/dudu-ade-terminal-models'
 import type { CollectedAssetKind } from './asset-path-extraction'
@@ -11,7 +12,9 @@ import type {
   BoardWorkspaces
 } from './board-layout-state'
 
-export type DuduAdePanel = 'board' | 'assets'
+export type DuduAdePanel = 'board' | 'assets' | 'agents'
+
+export type AgentsTab = 'dashboard' | 'instructions' | 'skills'
 
 export type CollectedAssetSource = {
   terminalTitle: string | null
@@ -44,10 +47,13 @@ export type AssetDockState = {
   seenAt: number
 }
 
+export type LiveWindow = { key: string; name: string; model: string | null }
+
 export type FocusRequest = { key: string; at: number }
 
 export type DuduAdeState = {
   panel: DuduAdePanel | null
+  agentsTab: AgentsTab
   workspaces: BoardWorkspaces
   board: BoardLayout
   assets: CollectedAsset[]
@@ -55,11 +61,20 @@ export type DuduAdeState = {
   previewAssetId: string | null
   focusRequest: FocusRequest | null
   terminalModels: Record<string, TerminalAgentModel>
+  /** Named windows open now, for the new-board dialog's window picker. */
+  liveWindows: LiveWindow[]
+  setLiveWindows: (windows: LiveWindow[]) => void
   openPanel: (panel: DuduAdePanel) => void
+  openAgents: (tab: AgentsTab) => void
   closePanel: () => void
   // Boards (workspaces)
   switchBoard: (id: string) => void
-  addBoard: (name: string) => void
+  addBoard: (
+    name: string,
+    kind?: BoardKind,
+    worktrees?: TemplateWorktree[],
+    custom?: TemplatePlan
+  ) => void
   renameBoard: (id: string, name: string) => void
   deleteBoard: (id: string) => void
   // Active board

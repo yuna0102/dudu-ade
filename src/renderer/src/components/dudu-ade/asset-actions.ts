@@ -7,7 +7,8 @@ import { useDuduAdeStore } from './dudu-ade-store'
 /** Opens through the terminal link path, so Markdown, image and PDF land in the editor preview and HTML in the browser pane. */
 export function openCollectedAsset(asset: CollectedAsset): void {
   if (asset.kind === 'artifact-link') {
-    void window.api.shell.openUrl(asset.location)
+    // Opens in the lightbox's own claude.ai webview, so the page stays inside Dudu ADE.
+    useDuduAdeStore.getState().setPreviewAsset(asset.id)
     return
   }
   useDuduAdeStore.getState().closePanel()

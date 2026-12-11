@@ -42,6 +42,7 @@ import {
 } from './use-board-terminals'
 import { useBoardChats } from './use-board-chats'
 import { useBoardIdentity } from './use-board-identity'
+import { useBoardSlotFill } from './use-board-slot-fill'
 import { useBoardLayoutFiles } from './use-board-layout-files'
 import { useBoardLinks } from './use-board-links'
 import { visibleBoardRect } from './board-terminal-focus'
@@ -95,6 +96,7 @@ export function InfiniteBoard(): React.JSX.Element {
     providerIds: boardChats.providerIds,
     loaded
   })
+  useBoardSlotFill({ terminals, identities: identity.identities, refresh })
   const [workspaceFilter, setWorkspaceFilter] = useState(ALL_WORKSPACES)
   const [highlightKey, setHighlightKey] = useState<string | null>(null)
   const [screen, setScreen] = useState({ width: 0, height: 0 })

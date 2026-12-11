@@ -1,20 +1,44 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
 import { cn } from '@/lib/utils'
 import { assetLabel, nextAssetName } from './asset-meta'
 import { assetDisplayName } from './AssetPreview'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore } from './dudu-ade-store'
+import { findIndexEntry } from '../../../../shared/dudu-ade-out-index'
+import { readIndex } from './use-artifact-pair'
 import type { CollectedAsset } from './dudu-ade-store-types'
 
 /** Only pages and artifact links are renamed; other files show the name they have. */
 export const isRenamableAsset = (asset: Pick<CollectedAsset, 'kind'>): boolean =>
   asset.kind === 'html' || asset.kind === 'artifact-link'
 
+/** The file's own name; an artifact link shows its row name in _out/INDEX.md (text before the first bracket), else its address. */
+export function useAssetOriginal(asset: CollectedAsset): string {
+  const [indexed, setIndexed] = useState<string | null>(null)
+  useEffect(() => {
+    if (asset.kind !== 'artifact-link') {
+      return
+    }
+    let cancelled = false
+    void readIndex().then(({ entries }) => {
+      const name = findIndexEntry(asset.location, entries)?.name.split('(')[0].trim()
+      if (!cancelled) {
+        setIndexed(name || null)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [asset.kind, asset.location])
+  return indexed || assetDisplayName(asset)
+}
+
 /** The name to show for an asset: the user's, else the file's. */
 export function useAssetLabel(asset: CollectedAsset): string {
   const name = useDuduAdeStore((state) => state.board.assetMeta?.[asset.id]?.name)
-  return name || assetDisplayName(asset)
+  const original = useAssetOriginal(asset)
+  return name || original
 }
 
 /** An asset's shown name, edited where it stands (double click, F2 or the menu). The file keeps its own name. */
@@ -27,7 +51,7 @@ export function AssetName({
 }): React.JSX.Element {
   const meta = useDuduAdeStore((state) => state.board.assetMeta?.[asset.id])
   const editing = useDuduAdeStore((state) => state.renamingAssetId === asset.id)
-  const original = assetDisplayName(asset)
+  const original = useAssetOriginal(asset)
   const shown = assetLabel(asset, original, { [asset.id]: meta ?? {} })
   const cancelled = useRef(false)
   const field = useRef<HTMLInputElement>(null)

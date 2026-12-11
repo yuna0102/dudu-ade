@@ -8,7 +8,7 @@ import {
 let indexRead: Promise<{ outRoot: string; entries: OutIndexEntry[] }> | null = null
 
 /** The results table is read once per run; a page it lists is paired with its artifact from then on. */
-function readIndex(): Promise<{ outRoot: string; entries: OutIndexEntry[] }> {
+export function readIndex(): Promise<{ outRoot: string; entries: OutIndexEntry[] }> {
   indexRead ??= (
     window.api.shell.duduAdeReadOutIndex?.() ?? Promise.resolve({ outRoot: '', text: '' })
   )

@@ -66,7 +66,7 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 ## 7. 지켜야 할 규칙
 
 - `/Applications/Dudu ADE.app`, `/Applications/Orca.app` 과 두 앱의 데이터 폴더는 읽기만 합니다. 끄거나 실행하거나 설치하지 않습니다(설치하면 사용자의 에이전트 창이 꺼짐). 빌드한 앱 실행 테스트도 하지 않습니다.
-- `~/.claude-yuna` 는 열거나 읽지 않습니다(앱 코드가 CLAUDE_CONFIG_DIR 을 따르는 것은 괜찮지만 그 폴더로 시험하지 않음).
+- 개인 계정 설정 폴더(`~/.claude-<이름>`)는 열거나 읽지 않습니다(앱 코드가 CLAUDE_CONFIG_DIR 을 따르는 것은 괜찮지만 그 폴더로 시험하지 않음).
 - push 하지 않습니다. 커밋은 `git commit --no-verify`.
 - 화면 문구는 한국어, 엠대시와 가운뎃점 금지, "손님" 금지.
 - 디스크 여유 10GB 아래로 떨어질 것 같으면 멈추고 보고합니다.
@@ -127,3 +127,39 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 | 오픈소스 공개 준비(맥 전용 경로 정리)                                        | 계획 없음                                             |
 
 설치 후 확인 목록: 모든 창 카드 표시, 폼 저장 허용 흐름, 알림 아이콘, 영역 색상, 한글 표시, 채팅 카드 유지.
+
+## 9. 1211 에이전트 메뉴와 창 상단 메뉴 (브랜치 feat/agents-menu, 커밋 전, 실행 확인 안 함)
+
+- 사이드바 맨 위 접는 묶음 "에이전트": 대시보드, 지침, 스킬, 연결. `DuduAdeAgentsNav.tsx`, 패널 `AgentsPanel.tsx`, 문구 `agents-copy.ts`, 스토어 `panel: 'agents'`, `agentsTab`.
+- 지침: 메인 `main/dudu-ade/agent-instructions.ts`. 홈의 에이전트별 지침 파일과 등록된 프로젝트 폴더(와 바로 아래 폴더)의 CLAUDE.md, AGENTS.md, GEMINI.md, GROK.md 를 나열하고, 나열한 경로만 읽고 쓴다. 저장은 mtime 이 같을 때만(다르면 conflict), 없는 파일은 wx 로 새로 만든다. `.claude-<이름>` 폴더(개인 계정)는 나열하지 않는다.
+- 스킬: `~/.claude/skills/*/SKILL.md` 를 같은 편집기로 보고 고친다. 전체 스킬 페이지 버튼은 기존 Skills 화면을 연다.
+- 연결: 기존 설정의 계정 화면(`openSettingsTarget({ pane: 'accounts' })`)을 연다.
+- 대시보드: 에이전트 CLI 설치 여부, 공급자별 5시간과 주간 사용률(기존 rateLimits), 창별 모델. 성능 통계는 다음 단계.
+- 창 상단 메뉴: `AgentControls.tsx`. 터미널 카드 머리줄 계기판 아이콘, 모델, 생각 수준 변경과 `/usage`, `/cost`, `/compact` 를 `terminal.send` 로 입력. Claude 창만 명령 실행, 다른 에이전트는 사용률만.
+- 시험: `agent-instructions.test.ts`, `agent-controls.test.ts`, 사이드바 순서 시험 갱신(에이전트 묶음이 맨 위).
+
+## 10. 1211 보드 템플릿, 아티팩트 미리보기 (같은 브랜치, 커밋 전)
+
+- 보드 종류 `kind`(free, code, design, docs, research, operation, content, decision). `board-templates.ts` 가 영역(rect 카테고리)과 시작 카드를 만든다. "+ 새 보드"는 템플릿 고르는 메뉴(`BoardWorkspaceTabs.tsx`). 예전 보드는 kind 가 없어 자유 보드로 본다.
+- 칸반 열 이름을 메모마다 `columns` 로 지정(없으면 할 일, 진행 중, 완료). 체크리스트, 칸반, 웹 카드 본문은 `BoardNoteBodies.tsx` 로 분리(BoardNoteCard 줄 수 제한).
+- 웹 카드에 Figma 주소를 넣으면 `embed.figma.com` 주소로 바꿔 띄운다(`figma-embed.ts`). 비공개 파일은 iframe 안 로그인이 막힐 수 있다.
+- 자산 아티팩트 링크 미리보기: `ArtifactThumb.tsx` 가 한 번에 하나씩 1024x640 웹뷰로 열어 메인에서 캡처(`main/dudu-ade/artifact-thumbs.ts`, userData/dudu-ade-artifact-thumbs/<id>.jpg) 후 이미지를 보여 준다. 로그인이 필요하거나 40초 안에 안 열리면 아이콘으로 둔다. 큰 미리보기는 기존처럼 실제 페이지.
+
+## 11. 1211 추가 템플릿, 설명으로 맞춤 보드 (같은 브랜치, 커밋 전)
+
+- 템플릿 추가: pipeline(계획, 실행, 교차 검토, 연결선 규칙 포함, trigger on-finish, 적용 전), compare(같은 과제 후보 비교), eval(정답 예시 10개 전후 비교). 코드 칸반에 질문, 승인 대기 열, 결정 칸반은 질문, 승인 대기, 검토 중, 결정됨. 템플릿 정의는 `board-template-presets.ts`(줄 수 제한으로 분리), 연결선은 `TemplatePlan.links`.
+- 설명으로 맞춤 보드: "+ 새 보드" 첫 항목 → `BoardAiDialog.tsx`. 메인 `main/dudu-ade/board-ai.ts` 가 사용자의 `claude -p` 를 도구 없음(`--tools ""`), MCP 없음, 세션 저장 안 함, `--json-schema`(`shared/dudu-ade-board-ai.ts`)로 불러 영역과 카드 목록만 받는다. 위치는 모델이 정하지 않고 `board-ai-layout.ts` 가 계산하며, 카드 종류, 개수, 글 길이, web 주소(http, https 만)를 검사한다. kind 'custom'. 실측 약 7초, 약 0.05달러(Sonnet).
+
+## 12. 1211 새 보드 갤러리, 창 채우기, 보드별 배치 저장 (같은 브랜치, 커밋 전)
+
+- 버그 원인: 배치 파일(`board-layout.json`)이 보드 하나만 담고 있어 새 보드에도 메인 보드 배치가 덮어써졌다(이름 boardName, 창, 영역, 배율까지). 보드를 바꾸면 그 보드가 파일을 덮어써 메인 배치도 잃었다.
+- 고친 형식(`board-layout-boards.ts`): 파일 맨 위는 첫 보드의 배치(예전 빌드와 되돌리기 호환), `boards` 에 보드 id 별 배치. 저장은 활성 보드 항목만 바꾸고 지운 보드는 뺀다. 복원은 보드마다 자기 항목만, 예전 단일 파일은 첫 보드에만 적용. 일회용 복원 파일(board-restore-1105)도 첫 보드에만.
+- "+ 새 보드" = `NewBoardDialog.tsx`: 갤러리(템플릿 데이터로 그리는 `BoardTemplatePreview.tsx`) → 창 채우기(`NewBoardSlots.tsx`) → 생성(`board-create.ts`). 설명으로 맞춤 보드도 같은 창 채우기로 이어진다(`BoardAiDialog.tsx` 삭제).
+- 창 칸 정의 `board-template-slots.ts`(role, agent, at, 기본 시작 지시). 기존 창은 그 자리에 바로 표시(다른 보드에서도 유지), 새 터미널은 `launchAgentInNewTab`(Claude 는 `-n <역할> --model`, 시작 지시 submit-after-ready), 탭 이름도 역할. 터미널이 목록에 뜨면 `use-board-slot-fill.ts` 가 `board.pendingSlots` 의 자리로 옮긴다(60초 넘으면 포기). 비워 둔 칸은 자리 표시 메모.
+- 템플릿 문구 일반화(모델 이름, 내부 역할 이름, 사용자 전용 표현 제거). 시험이 다시 들어가지 않게 막는다(board-templates.test).
+
+## 13. 1211 스킬 메뉴 분류, 한국어 설명, 검색 (같은 브랜치, 커밋 전)
+
+- `SkillList.tsx`: 검색바(이름, 요약, 원래 설명의 모든 단어), 분류별 묶음(`shared/dudu-ade-skills.ts` 의 7개 분류), 스킬마다 한국어 한 줄 설명.
+- 설명은 메인 `skill-summaries.ts` 가 만든다. 스킬 목록은 메인이 직접 읽고(렌더러는 아무것도 보내지 않음), 설명 해시가 바뀐 스킬만 `claude -p --model haiku` 한 번에 묶어 요청, `userData/dudu-ade-skill-summaries.json` 에 저장. 실측 약 9초, 0.004달러. claude 가 없거나 실패하면 원래 설명 첫 문장, 분류는 기타.
+- 공용 headless 호출 `claude-headless.ts`(board-ai 도 사용). stdin 을 바로 닫아 3초 대기 제거. SKILL.md 의 따옴표, 접힌 블록(`>`) description 도 읽는다.

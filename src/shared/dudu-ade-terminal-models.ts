@@ -24,6 +24,25 @@ export type BoardMarkdownWrite =
   | { status: 'ok'; mtime: number }
   | { status: 'conflict' | 'missing' | 'denied' }
 
+/** Which agent an instruction file is for; 'common' is read by every agent, 'skill' is a Claude skill. */
+export type AgentInstructionGroup = 'common' | 'claude' | 'codex' | 'antigravity' | 'grok' | 'skill'
+
+export type AgentInstructionFile = {
+  path: string
+  group: AgentInstructionGroup
+  label: string
+  exists?: boolean
+  mtime?: number
+  description?: string
+}
+
+export type AgentToolStatus = {
+  agent: 'claude' | 'codex' | 'antigravity' | 'grok'
+  command: string
+  installed: boolean
+  path?: string
+}
+
 /** A file a conversation wrote, or an artifact link it produced; `at` is that line's time. Paths and links only, never message text. */
 export type TranscriptAssetRef = { location: string; kind: CollectedAssetKind; at: number }
 

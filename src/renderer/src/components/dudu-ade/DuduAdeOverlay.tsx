@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
 import { AssetGallery } from './AssetGallery'
+import { AgentsPanel } from './AgentsPanel'
+import { AGENTS_COPY } from './agents-copy'
 import { useBoardFocusGuard } from './use-board-focus-guard'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore, type DuduAdePanel } from './dudu-ade-store'
@@ -85,17 +87,22 @@ export function DuduAdeOverlay({
         )}
         style={{ paddingRight: 'calc(var(--window-controls-width, 0px) + 8px)' }}
       >
-        {PANELS.map(({ id, label, icon: Icon }) => (
-          <Button
-            key={id}
-            variant={panel === id ? 'secondary' : 'ghost'}
-            size="xs"
-            onClick={() => openPanel(id)}
-          >
-            <Icon />
-            {label}
-          </Button>
-        ))}
+        {panel === 'agents' ? (
+          <span className="px-2 text-xs font-semibold">{AGENTS_COPY.group}</span>
+        ) : null}
+        {panel === 'agents'
+          ? null
+          : PANELS.map(({ id, label, icon: Icon }) => (
+              <Button
+                key={id}
+                variant={panel === id ? 'secondary' : 'ghost'}
+                size="xs"
+                onClick={() => openPanel(id)}
+              >
+                <Icon />
+                {label}
+              </Button>
+            ))}
         {/* Window drag handle for the empty header space. */}
         <div className="h-full flex-1" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties} />
         <Button
@@ -109,7 +116,13 @@ export function DuduAdeOverlay({
         </Button>
       </div>
       <div className="min-h-0 flex-1">
-        {panel === 'board' ? <InfiniteBoard /> : <AssetGallery />}
+        {panel === 'board' ? (
+          <InfiniteBoard />
+        ) : panel === 'agents' ? (
+          <AgentsPanel />
+        ) : (
+          <AssetGallery />
+        )}
       </div>
     </div>
   )

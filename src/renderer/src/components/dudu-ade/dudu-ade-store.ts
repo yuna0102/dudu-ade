@@ -1,3 +1,4 @@
+import { buildTemplateBoard } from './board-templates'
 /* eslint-disable max-lines -- Why: board state and its persistence must update together in one store. */
 import { create } from 'zustand'
 import type { CollectedAssetKind } from './asset-path-extraction'
@@ -7,7 +8,6 @@ import {
   NOTE_CARD_SIZE,
   NOTE_KEY_PREFIX,
   assetCardKey,
-  emptyBoardLayout,
   findFreeSlot,
   isTerminalCardKey,
   newBoardId,
@@ -24,6 +24,7 @@ import { readPersistedJson, writePersistedJsonSoon } from './dudu-ade-persistenc
 import type { AssetDockState, CollectedAsset, DuduAdeState } from './dudu-ade-store-types'
 
 export type {
+  AgentsTab,
   AssetDockState,
   CollectedAsset,
   CollectedAssetSource,
@@ -113,6 +114,7 @@ const initialWorkspaces = loadBoardWorkspaces()
 
 export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
   panel: null,
+  agentsTab: 'dashboard',
   workspaces: initialWorkspaces,
   board: activeBoard(initialWorkspaces),
   assets: readPersistedJson<CollectedAsset[]>(ASSETS_STORAGE_KEY, [], Array.isArray),
@@ -124,16 +126,18 @@ export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
   previewAssetId: null,
   focusRequest: null,
   terminalModels: {},
+  liveWindows: [],
   openPanel: (panel) => set({ panel }),
+  openAgents: (tab) => set({ panel: 'agents', agentsTab: tab }),
   closePanel: () => set({ panel: null, previewAssetId: null }),
   switchBoard: (id) =>
     set((state) => {
       const workspaces = persistWorkspaces({ ...state.workspaces, activeId: id })
       return { workspaces, board: activeBoard(workspaces) }
     }),
-  addBoard: (name) =>
+  addBoard: (name, kind = 'free', worktrees = [], custom) =>
     set((state) => {
-      const board = emptyBoardLayout(name, false)
+      const board = buildTemplateBoard(kind, name, worktrees, custom)
       const workspaces = persistWorkspaces({
         activeId: board.id,
         boards: [...state.workspaces.boards, board]
@@ -434,7 +438,8 @@ export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
         }
       }))
     ),
-  setTerminalModels: (models) => set({ terminalModels: models })
+  setTerminalModels: (models) => set({ terminalModels: models }),
+  setLiveWindows: (windows) => set({ liveWindows: windows })
 }))
 
 export function collectedAssetId(kind: CollectedAssetKind, location: string): string {

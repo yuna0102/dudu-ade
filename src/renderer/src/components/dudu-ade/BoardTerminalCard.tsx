@@ -16,6 +16,7 @@ import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore } from './dudu-ade-store'
 import { isStationaryClick } from './board-terminal-focus'
 import { BoardSurfaceToggle } from './BoardSurfaceToggle'
+import { AgentControls } from './AgentControls'
 import { useBoardCardInputFocus, useUnscaledTerminalMouse } from './use-unscaled-terminal-mouse'
 import { useAppStore } from '@/store'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal-scrollback-policy'
@@ -127,6 +128,7 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
       }
       actions={
         <>
+          <AgentControls terminal={terminal} model={model} />
           <BoardSurfaceToggle terminal={terminal} />
           {fitPty ? (
             <Button

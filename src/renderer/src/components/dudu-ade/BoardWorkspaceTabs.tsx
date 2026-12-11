@@ -3,15 +3,16 @@ import { Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore } from './dudu-ade-store'
+import { NewBoardDialog } from './NewBoardDialog'
 
 /** Saved boards as tabs: switch, add, rename (double-click) and delete. */
 export function BoardWorkspaceTabs(): React.JSX.Element {
   const workspaces = useDuduAdeStore((s) => s.workspaces)
   const switchBoard = useDuduAdeStore((s) => s.switchBoard)
-  const addBoard = useDuduAdeStore((s) => s.addBoard)
   const renameBoard = useDuduAdeStore((s) => s.renameBoard)
   const deleteBoard = useDuduAdeStore((s) => s.deleteBoard)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [newOpen, setNewOpen] = useState(false)
   return (
     <div className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border bg-card px-2">
       {workspaces.boards.map((board) => {
@@ -74,13 +75,14 @@ export function BoardWorkspaceTabs(): React.JSX.Element {
       })}
       <button
         type="button"
+        onClick={() => setNewOpen(true)}
         className="flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-        onClick={() => addBoard(`${DUDU_ADE_COPY.newBoard} ${workspaces.boards.length + 1}`)}
         title={DUDU_ADE_COPY.newBoardHint}
       >
         <Plus className="size-3" />
         {DUDU_ADE_COPY.newBoard}
       </button>
+      <NewBoardDialog open={newOpen} onOpenChange={setNewOpen} />
     </div>
   )
 }

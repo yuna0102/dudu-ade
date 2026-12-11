@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { cardIdentities, reconcileIdentity, type CardIdentity } from './board-identity'
 import { paneKeyOf } from './board-agent-labels'
+import {
+  EMPTY_LAYOUT_FILE,
+  parseLayoutFile,
+  seedOfBoard,
+  type LayoutFile
+} from './board-layout-boards'
 import { parseRestoreSeed, type RestoreSeed } from './board-restore'
 import type { BoardTerminal } from './board-terminal-listing'
 import { useDuduAdeStore } from './dudu-ade-store'
@@ -48,6 +54,9 @@ export function useBoardIdentity(args: {
     seed: null,
     text: null
   })
+  // Every board's saved layout and the one-time restore file; each board takes only its own.
+  const [file, setFile] = useState<LayoutFile>(EMPTY_LAYOUT_FILE)
+  const [restoreSeed, setRestoreSeed] = useState<RestoreSeed | null>(null)
   const [deskNames, setDeskNames] = useState<Record<string, string>>({})
   const [namingOpen, setNamingOpen] = useState(false)
   const [restored, setRestored] = useState(false)
@@ -59,9 +68,13 @@ export function useBoardIdentity(args: {
       read(shell.duduAdeReadBoardLayout),
       read(shell.duduAdeReadBoardRestore)
     ]).then(([layoutText, restoreText]) => {
-      const layout = layoutText ? parseRestoreSeed(layoutText) : null
+      const parsed = parseLayoutFile(layoutText)
+      const layout = parsed.main
+      const restore = restoreText ? parseRestoreSeed(restoreText) : null
+      setFile(parsed)
+      setRestoreSeed(restore)
       setSaved({ seed: layout, text: layout ? layoutText : null })
-      setSeed(chooseSeed(layout, restoreText ? parseRestoreSeed(restoreText) : null))
+      setSeed(chooseSeed(layout, restore))
     })
   }, [])
   useEffect(() => {
@@ -111,18 +124,30 @@ export function useBoardIdentity(args: {
     [terminals, meta, seed, providerIds, deskNames, terminalModels, knownNames]
   )
   const board = useDuduAdeStore((state) => state.board)
+  const firstBoardId = useDuduAdeStore((state) => state.workspaces.boards[0]?.id ?? '')
+  // A board added later has no saved layout yet, so nothing from another board is put on it.
+  const boardSeed = useMemo(
+    () =>
+      seed === undefined
+        ? undefined
+        : chooseSeed(
+            seedOfBoard(file, board.id, firstBoardId),
+            board.id === firstBoardId ? restoreSeed : null
+          ),
+    [seed, file, board.id, firstBoardId, restoreSeed]
+  )
   useEffect(() => {
-    if (!loaded || seed === undefined || !namingOpen) {
+    if (!loaded || boardSeed === undefined || !namingOpen) {
       return
     }
     const now = Date.now()
     // Read the store now: a sync that ran a moment ago in the same commit is already in it.
-    if (reconcileIdentity(useDuduAdeStore.getState().board, identities, seed, now)) {
+    if (reconcileIdentity(useDuduAdeStore.getState().board, identities, boardSeed, now)) {
       useDuduAdeStore
         .getState()
-        .updateBoard((current) => reconcileIdentity(current, identities, seed, now) ?? {})
+        .updateBoard((current) => reconcileIdentity(current, identities, boardSeed, now) ?? {})
     }
     setRestored(true)
-  }, [board, identities, seed, loaded, namingOpen])
+  }, [board, identities, boardSeed, loaded, namingOpen])
   return { identities, savedLayout: saved.seed, layoutText: saved.text, restored }
 }

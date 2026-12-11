@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
-import { Copy, ExternalLink, LayoutDashboard, Link2, SquareTerminal, X } from 'lucide-react'
+import { Copy, ExternalLink, LayoutDashboard, SquareTerminal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AssetName } from './AssetName'
 import { AssetPreview, assetKindLabel } from './AssetPreview'
+import { BoardArtifactWebview } from './BoardArtifactWebview'
 import { copyAssetLocation, openCollectedAsset } from './asset-actions'
 import { assetSourceTerminalKey } from './AssetDock'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
@@ -81,7 +82,11 @@ export function AssetLightbox(): React.JSX.Element | null {
             size="icon-xs"
             aria-label={DUDU_ADE_COPY.openOutside}
             title={DUDU_ADE_COPY.openOutside}
-            onClick={() => openCollectedAsset(asset)}
+            onClick={() =>
+              asset.kind === 'artifact-link'
+                ? void window.api.shell.openUrl(asset.location)
+                : openCollectedAsset(asset)
+            }
           >
             <ExternalLink />
           </Button>
@@ -96,16 +101,15 @@ export function AssetLightbox(): React.JSX.Element | null {
           </Button>
         </div>
         {asset.kind === 'artifact-link' ? (
-          // claude.ai refuses to load inside other apps, so links get a clear hand-off instead of a blank frame.
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-            <Link2 className="size-10 text-muted-foreground" strokeWidth={1.5} />
-            <div className="max-w-xl font-mono text-xs break-all">{asset.location}</div>
-            <div className="text-xs text-muted-foreground">{DUDU_ADE_COPY.linkPreviewNote}</div>
-            <Button size="sm" onClick={() => void window.api.shell.openUrl(asset.location)}>
-              <ExternalLink />
-              {DUDU_ADE_COPY.openInBrowser}
-            </Button>
-          </div>
+          <BoardArtifactWebview
+            url={asset.location}
+            onTitle={(title) => {
+              const store = useDuduAdeStore.getState()
+              if (!store.board.assetMeta?.[asset.id]?.name) {
+                store.setAssetMeta(asset.id, { name: title })
+              }
+            }}
+          />
         ) : (
           <div className="min-h-0 flex-1" data-board-card-body>
             <AssetPreview asset={asset} full className="h-full w-full" />
