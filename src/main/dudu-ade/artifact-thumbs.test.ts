@@ -11,4 +11,11 @@ describe('isThumbId', () => {
     expect(isThumbId('a/b')).toBe(false)
     expect(isThumbId(42)).toBe(false)
   })
+
+  it('spots not-found and no-access pages', async () => {
+    const { isErrorPageText } = await import('./artifact-thumbs')
+    expect(isErrorPageText('Claude 페이지를 찾을 수 없습니다')).toBe(true)
+    expect(isErrorPageText('This page could not be found')).toBe(true)
+    expect(isErrorPageText('댄스와 소속감 가설 리서치 맵')).toBe(false)
+  })
 })

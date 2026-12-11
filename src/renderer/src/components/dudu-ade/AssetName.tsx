@@ -22,7 +22,9 @@ export function useAssetOriginal(asset: CollectedAsset): string {
     }
     let cancelled = false
     void readIndex().then(({ entries }) => {
-      const name = findIndexEntry(asset.location, entries)?.name.split('(')[0].trim()
+      const name = findIndexEntry(asset.location, entries)
+        ?.name.split('(')[0]
+        .trim()
       if (!cancelled) {
         setIndexed(name || null)
       }
@@ -31,7 +33,8 @@ export function useAssetOriginal(asset: CollectedAsset): string {
       cancelled = true
     }
   }, [asset.kind, asset.location])
-  return indexed || assetDisplayName(asset)
+  const pageTitle = useDuduAdeStore((state) => state.assetTitles[asset.id])
+  return indexed || pageTitle || assetDisplayName(asset)
 }
 
 /** The name to show for an asset: the user's, else the file's. */

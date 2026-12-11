@@ -51,6 +51,20 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /** Claim the dialog’s grid, retaining real PTY dimensions when another owner requires scaling; stream input/output through a DOM renderer without WebGL. */
+/** Opens a web link on a plain left click (a drag still selects text); used where Mod+click is not discoverable. */
+export function plainClickLinkHandlers(defaults: PreviewTerminalLinkHandler): PreviewTerminalLinkHandler {
+  return {
+    ...defaults,
+    activate: (event, uri) => {
+      if (event.button !== 0 || event.altKey) {
+        return
+      }
+      event.preventDefault()
+      void window.api.shell.openUrl(uri).catch(() => undefined)
+    }
+  }
+}
+
 export function AgentTerminalPreview({
   ptyId,
   terminalInput = null,
@@ -62,7 +76,8 @@ export function AgentTerminalPreview({
   gridClaimToken,
   replayRows = PREVIEW_SCROLLBACK_ROWS,
   scrollbackBufferRows = PREVIEW_SCROLLBACK_BUFFER_ROWS,
-  focusOnConnect = true
+  focusOnConnect = true,
+  openLinksOnClick = false
 }: {
   ptyId: string
   /** Host-input facts relayed with the card; null routes bytes by client OS. */
@@ -80,11 +95,14 @@ export function AgentTerminalPreview({
   scrollbackBufferRows?: number
   /** Many board cards connect at once; none may steal keyboard focus. */
   focusOnConnect?: boolean
+  /** Board cards open a web link on a plain click; panes keep Mod+click. */
+  openLinksOnClick?: boolean
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal | null>(null)
   const [linkRequest, setLinkRequest] = useState<LinkActionRequest | null>(null)
   const linkSourceRef = useRef(linkSource)
+  const openLinksOnClickRef = useRef(openLinksOnClick)
   const browserForegroundRef = useRef(onBrowserForeground)
   const settings = useAppStore((state) => state.settings)
   const systemPrefersDark = useSystemPrefersDark()
@@ -253,7 +271,11 @@ export function AgentTerminalPreview({
           sessionKey: ptyId,
           sendInput: (data) =>
             linkInteraction ? linkInteraction.sendInput(data) : sendInput(data),
-          ...(linkSourceRef.current ? { linkHandlers } : {}),
+          ...(linkSourceRef.current
+            ? { linkHandlers }
+            : openLinksOnClickRef.current
+              ? { linkHandlers: plainClickLinkHandlers }
+              : {}),
           answersQueries: false,
           getSettings: () => settingsRef.current,
           getMacOptionAsAlt: () => macOptionAsAltRef.current,

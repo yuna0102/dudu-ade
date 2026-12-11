@@ -163,7 +163,7 @@ export function AssetPreview({
   let body: React.JSX.Element
   if (asset.kind === 'artifact-link' && !full) {
     // Gallery and board tiles show a saved screenshot; the large preview keeps the live page.
-    body = <ArtifactThumb url={asset.location} />
+    body = <ArtifactThumb url={asset.location} assetId={asset.id} />
   } else if (asset.kind === 'html' && (detailed || full) && !asset.missing) {
     // Runs like the board's page card; the small gallery tiles keep the still type icon and open to the live page.
     body = <ArtifactPageFrame asset={asset} title={assetDisplayName(asset)} />

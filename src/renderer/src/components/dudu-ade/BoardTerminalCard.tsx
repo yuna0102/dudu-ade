@@ -21,6 +21,29 @@ import { useBoardCardInputFocus, useUnscaledTerminalMouse } from './use-unscaled
 import { useAppStore } from '@/store'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal-scrollback-policy'
 
+/**
+ * Replays a click on the terminal under the lock layer: a move first so xterm finds the link under the pointer,
+ * then press and release on the next frame. Text without a link just gets an ordinary click.
+ */
+export async function clickThroughToTerminal(lock: HTMLElement, x: number, y: number): Promise<void> {
+  lock.style.pointerEvents = 'none'
+  const target = document.elementFromPoint(x, y)
+  lock.style.pointerEvents = ''
+  if (!target?.closest('.xterm-screen')) {
+    return
+  }
+  const fire = (type: string): void => {
+    target.dispatchEvent(
+      new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons: type === 'mousedown' ? 1 : 0 })
+    )
+  }
+  fire('mousemove')
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  fire('mousedown')
+  fire('mouseup')
+  fire('click')
+}
+
 /** A window's title without the status mark an agent puts in front of it. */
 export function boardTerminalTitle(terminal: BoardTerminal): string {
   const title = terminal.title?.replace(/^[^\p{L}\p{N}]+/u, '')
@@ -176,6 +199,7 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
             scrollbackBufferRows={scrollbackRows}
             gridClaimToken={fitPty ? `${geometry.w}x${geometry.h}@${fontSize}` : undefined}
             focusOnConnect={false}
+            openLinksOnClick
           />
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
@@ -195,7 +219,10 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
               const press = pressAt.current
               pressAt.current = null
               if (press && isStationaryClick(press, { x: event.clientX, y: event.clientY })) {
-                onActivate(terminal.key)
+                // The first click also reaches a link under it, so a link opens without a second click.
+                void clickThroughToTerminal(event.currentTarget, event.clientX, event.clientY).then(
+                  () => onActivate(terminal.key)
+                )
               }
             }}
           />

@@ -53,4 +53,18 @@ describe('INDEX.md', () => {
     expect(parseOutIndex('')).toEqual([])
     expect(parseOutIndex('| a | b |\nhello')).toEqual([])
   })
+
+  it('reads list lines and other date forms too', () => {
+    const entries = parseOutIndex(
+      [
+        '- 2026-12-11 리서치 맵(카드 66개) | https://claude.ai/artifact/abc123XYZ | `x/` | 비공개',
+        '| 11/6 | 대화 기록 백업 | - | `dudu-ade/b/` | 로컬 |',
+        '| 1105 | 옛 문서 | https://claude.ai/artifact/old111 | - | 공개 |'
+      ].join('\n')
+    )
+    expect(entries.map((e) => [e.date, e.name, e.artifactUrl])).toEqual([
+      ['1211', '리서치 맵(카드 66개)', 'https://claude.ai/artifact/abc123XYZ'],
+      ['1105', '옛 문서', 'https://claude.ai/artifact/old111']
+    ])
+  })
 })

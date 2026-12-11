@@ -12,7 +12,7 @@ import type {
 import { AGENTS_COPY } from './agents-copy'
 import { limitsLine } from './AgentControls'
 import { useDuduAdeStore } from './dudu-ade-store'
-import { SkillList } from './SkillList'
+import { SearchBox, SkillList } from './SkillList'
 
 const GROUP_ORDER: AgentInstructionGroup[] = ['common', 'claude', 'codex', 'antigravity', 'grok']
 
@@ -117,12 +117,27 @@ function FileBrowser({
   // load is a fresh arrow each render; list once per mount.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(refresh, [])
+  const [query, setQuery] = useState('')
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const matches = (file: AgentInstructionFile): boolean => {
+    const hay = `${file.label} ${file.path} ${file.description ?? ''}`.toLowerCase()
+    return words.every((word) => hay.includes(word))
+  }
   const sections = grouped
-    ? GROUP_ORDER.map((group) => ({ group, items: files.filter((file) => file.group === group) }))
+    ? GROUP_ORDER.map((group) => ({
+        group,
+        items: files.filter((file) => file.group === group && matches(file))
+      }))
     : []
   return (
     <div className="flex h-full min-h-0">
       <div className="w-80 shrink-0 overflow-auto border-r border-border p-2">
+        {grouped ? (
+          <SearchBox value={query} onChange={setQuery} placeholder="지침 이름이나 경로로 검색" />
+        ) : null}
+        {grouped && sections.every((section) => section.items.length === 0) ? (
+          <p className="px-2 text-xs text-muted-foreground">검색 결과가 없습니다</p>
+        ) : null}
         {!grouped ? (
           <SkillList files={files} selectedPath={selected?.path ?? null} onSelect={setSelected} />
         ) : null}

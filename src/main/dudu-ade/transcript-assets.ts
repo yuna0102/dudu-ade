@@ -284,7 +284,7 @@ async function findChatLog(sessionId: string): Promise<string | null> {
 }
 
 /** Personal-account processes and the personal folder are skipped here, before any log is opened. */
-async function terminalLog(
+export async function terminalLog(
   pane: ClaudePane
 ): Promise<{ sessionId: string; logPath: string } | null> {
   if (pane.configDir !== workConfigDir()) {
