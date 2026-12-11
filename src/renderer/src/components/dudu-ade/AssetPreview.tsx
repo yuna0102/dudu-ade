@@ -1,3 +1,4 @@
+import { ArtifactThumb } from './ArtifactThumb'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { FileText, FileType2, Film, Globe, Image as ImageIcon, Link2 } from 'lucide-react'
 import CommentMarkdown from '@/components/sidebar/CommentMarkdown'
@@ -160,7 +161,10 @@ export function AssetPreview({
 }): React.JSX.Element {
   const preview = useAssetPreview(asset, detailed || full, full)
   let body: React.JSX.Element
-  if (asset.kind === 'html' && (detailed || full) && !asset.missing) {
+  if (asset.kind === 'artifact-link' && !full) {
+    // Gallery and board tiles show a saved screenshot; the large preview keeps the live page.
+    body = <ArtifactThumb url={asset.location} />
+  } else if (asset.kind === 'html' && (detailed || full) && !asset.missing) {
     // Runs like the board's page card; the small gallery tiles keep the still type icon and open to the live page.
     body = <ArtifactPageFrame asset={asset} title={assetDisplayName(asset)} />
   } else if (asset.missing) {

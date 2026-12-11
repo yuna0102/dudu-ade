@@ -1,9 +1,12 @@
+import type { SkillSummary } from '../../shared/dudu-ade-skills'
 import type { RepoIconPickResult } from '../../shared/repo-icon-pick-failure-copy'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { ShellPathExistence } from '../../shared/path-existence-batch'
 import type {
   BoardMarkdownRead,
   BoardMarkdownWrite,
+  AgentInstructionFile,
+  AgentToolStatus,
   RecentMarkdown,
   TerminalAgentModel,
   TerminalHandoff,
@@ -87,4 +90,18 @@ export type ShellApi = {
     content: string
     expectedMtime: number
   }) => Promise<BoardMarkdownWrite>
+  duduAdeAgentInstructions?: () => Promise<AgentInstructionFile[]>
+  duduAdeAgentSkills?: () => Promise<AgentInstructionFile[]>
+  duduAdeAgentTools?: () => Promise<AgentToolStatus[]>
+  duduAdeReadInstruction?: (path: string) => Promise<BoardMarkdownRead>
+  duduAdeWriteInstruction?: (args: {
+    path: string
+    content: string
+    expectedMtime: number | null
+  }) => Promise<BoardMarkdownWrite>
+  duduAdeArtifactThumb?: (id: string) => Promise<string | null>
+  duduAdeCaptureArtifactThumb?: (contentsId: number, id: string) => Promise<string | null>
+  duduAdeDesignBoard?: (description: string) => Promise<{ plan?: unknown; error?: string }>
+  /** Korean one-line summary and category per installed skill (cached; the model is asked only for new ones). */
+  duduAdeSkillSummaries?: () => Promise<Record<string, SkillSummary>>
 }

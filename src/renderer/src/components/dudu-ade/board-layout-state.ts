@@ -18,6 +18,8 @@ export type BoardCardGeometry = {
   placed?: boolean
 }
 
+import type { BoardKind } from './board-templates'
+
 export type BoardRect = { x: number; y: number; w: number; h: number }
 
 export type BoardCategory = {
@@ -57,6 +59,8 @@ export type BoardNote = {
   localHtml?: string
   /** markdown: the file the card reads and saves. */
   filePath?: string
+  /** kanban: column titles; absent means 할 일, 진행 중, 완료. */
+  columns?: string[]
 }
 
 /** A user-drawn arrow between two cards (e.g. planning to dev to QA). */
@@ -77,6 +81,15 @@ export type BoardLink = {
 export type BoardLayout = {
   id: string
   name: string
+  /** The template the board was made from; absent on boards made before templates (free). */
+  kind?: BoardKind
+  /** New terminals opened for this board's window places; each card goes to its place once the terminal is listed. */
+  pendingSlots?: {
+    tabId: string
+    at: BoardCardGeometry
+    categoryId: string | null
+    since: number
+  }[]
   viewport: BoardViewport
   /** Card key: terminal pane key (worktree::tab::leaf), `asset:<id>` or `note:<id>`. */
   cards: Record<string, BoardCardGeometry>

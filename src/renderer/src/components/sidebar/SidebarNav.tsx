@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SetupGuideSidebarEntry } from './SetupGuideSidebarEntry'
 import { SidebarTaskNavButton } from './SidebarTaskNavButton'
 import { DuduAdeSidebarEntries } from '../dudu-ade/DuduAdeSidebarEntries'
+import { DuduAdeAgentsNav } from '../dudu-ade/DuduAdeAgentsNav'
 import { HideSidebarMenu } from './sidebar-nav-controls'
 import { translate } from '@/i18n/i18n'
 import { lazyWithRetry } from '@/lib/lazy-with-retry'
@@ -88,6 +89,7 @@ const SidebarNav = React.memo(function SidebarNav() {
       className="flex flex-col gap-0.5 px-2 pt-2 pb-1"
       data-contextual-tour-target="sidebar-navigation"
     >
+      <DuduAdeAgentsNav />
       <button
         type="button"
         onClick={() => openModal('worktree-palette')}

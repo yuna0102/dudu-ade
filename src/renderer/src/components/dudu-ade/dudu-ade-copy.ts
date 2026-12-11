@@ -176,7 +176,6 @@ export const DUDU_ADE_COPY = {
   formSaveFailed: '저장에 실패했습니다',
   noticeOnly: '알림 있는 창만 보기',
   filterSources: '출처 창',
-  linkPreviewNote: 'claude.ai 페이지는 앱 안에서 표시할 수 없어 브라우저에서 엽니다.',
   notOnBoard: '이 터미널은 지금 보드에 없습니다. 추가 메뉴에서 터미널을 보드에 올릴 수 있습니다.',
   missionMap: '현황판',
   minimap: '보드 미니맵',
@@ -207,7 +206,7 @@ export const DUDU_ADE_COPY = {
   deleteCategory: '카테고리 삭제 (카드는 보드에 남음)',
   emptyCategory: '카드 머리줄을 끌어 이 영역에 놓으면 카테고리에 들어갑니다.',
   newBoard: '새 보드',
-  newBoardHint: '빈 보드를 만듭니다. 터미널은 추가 메뉴에서 올립니다.',
+  newBoardHint: '템플릿을 고르고 넣을 창을 정해 새 보드를 만듭니다.',
   deleteBoard: '보드 삭제',
   deleteBoardConfirm: '이 보드를 삭제할까요? 터미널은 꺼지지 않습니다.'
 } as const

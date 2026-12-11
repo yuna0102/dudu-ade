@@ -6,6 +6,7 @@ import { ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../shared
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 
 const STUCK_AFTER_MS = 15_000
+const SETTLE_MS = 3_000
 /** A signed-out private artifact stays on the logo: a page with almost no text after this long has not opened. */
 const OPENED_PAGE_MIN_CHARS = 40
 const LOGIN_URL = 'https://claude.ai/login'
@@ -29,7 +30,24 @@ export function artifactNeedsLogin(args: { url: string; bodyChars: number | null
 }
 
 /** A claude.ai page in a guest on the browser's lasting partition. The user signs in there; nothing here touches a password. */
-export function BoardArtifactWebview({ url }: { url: string }): React.JSX.Element {
+export function BoardArtifactWebview({
+  url,
+  onTitle,
+  onSettled,
+  onNeedsLogin
+}: {
+  url: string
+  onTitle?: (title: string) => void
+  /** The page finished loading and had a moment to draw; gets the guest's webContents id (thumbnails). */
+  onSettled?: (contentsId: number) => void
+  onNeedsLogin?: () => void
+}): React.JSX.Element {
+  const onTitleRef = useRef(onTitle)
+  onTitleRef.current = onTitle
+  const onSettledRef = useRef(onSettled)
+  onSettledRef.current = onSettled
+  const onNeedsLoginRef = useRef(onNeedsLogin)
+  onNeedsLoginRef.current = onNeedsLogin
   const containerRef = useRef<HTMLDivElement>(null)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'login' | 'signing-in'>('loading')
@@ -52,6 +70,9 @@ export function BoardArtifactWebview({ url }: { url: string }): React.JSX.Elemen
             setState(
               artifactNeedsLogin({ url: guest.getURL(), bodyChars: chars }) ? 'login' : 'ready'
             )
+            if (artifactNeedsLogin({ url: guest.getURL(), bodyChars: chars })) {
+              onNeedsLoginRef.current?.()
+            }
           }
         })
         .catch(() => undefined)
@@ -69,11 +90,32 @@ export function BoardArtifactWebview({ url }: { url: string }): React.JSX.Elemen
         }
       } else if (isLoginPage(event.url)) {
         setState('login')
+        onNeedsLoginRef.current?.()
+      }
+    }
+    const onTitleUpdated = (event: Electron.PageTitleUpdatedEvent): void => {
+      const title = event.title.trim()
+      // Only the artifact's own title counts, not the site name or a sign-in page.
+      if (
+        title &&
+        !/^(claude|log ?in)\b|claude\.ai/i.test(title) &&
+        !stateRef.current.startsWith('sign')
+      ) {
+        onTitleRef.current?.(title)
       }
     }
     const onStop = (): void => {
       if (stateRef.current === 'loading') {
         setState('ready')
+      }
+      if (onSettledRef.current && webview && !isLoginPage(webview.getURL())) {
+        const guest = webview
+        // The artifact draws inside its own frame after the page stops loading.
+        setTimeout(() => {
+          if (!disposed && stateRef.current === 'ready') {
+            onSettledRef.current?.(guest.getWebContentsId())
+          }
+        }, SETTLE_MS)
       }
     }
     void window.api.browser
@@ -88,6 +130,7 @@ export function BoardArtifactWebview({ url }: { url: string }): React.JSX.Elemen
         element.style.cssText = 'display:flex;width:100%;height:100%;border:none'
         element.addEventListener('did-navigate', onNavigate)
         element.addEventListener('did-stop-loading', onStop)
+        element.addEventListener('page-title-updated', onTitleUpdated)
         containerRef.current.appendChild(element)
         element.setAttribute('src', url)
         webview = element
@@ -103,6 +146,7 @@ export function BoardArtifactWebview({ url }: { url: string }): React.JSX.Elemen
       if (webview) {
         webview.removeEventListener('did-navigate', onNavigate)
         webview.removeEventListener('did-stop-loading', onStop)
+        webview.removeEventListener('page-title-updated', onTitleUpdated)
         moveFocusToRendererBeforeWebviewDetach(webview)
         webview.remove()
       }

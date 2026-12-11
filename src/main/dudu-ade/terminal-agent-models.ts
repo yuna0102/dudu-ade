@@ -1,3 +1,7 @@
+import { registerAgentInstructionHandlers } from './agent-instructions'
+import { registerArtifactThumbHandlers } from './artifact-thumbs'
+import { registerBoardAiHandler } from './board-ai'
+import { registerSkillSummaryHandler } from './skill-summaries'
 import { execFile } from 'node:child_process'
 import { open, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -203,6 +207,10 @@ export async function readTerminalAgentModels(): Promise<Record<string, Terminal
 
 export function registerDuduAdeHandlers(getProjectRoots: () => string[] = () => []): void {
   registerBoardMarkdownHandlers(getProjectRoots)
+  registerAgentInstructionHandlers(getProjectRoots)
+  registerArtifactThumbHandlers()
+  registerBoardAiHandler()
+  registerSkillSummaryHandler()
   registerBoardRestoreHandler()
   registerTranscriptAssetHandlers(readClaudePanes)
   registerArtifactPageHandlers()

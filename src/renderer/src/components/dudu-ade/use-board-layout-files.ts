@@ -8,12 +8,14 @@ import {
 } from './board-layout-autosave'
 import type { CardIdentity } from './board-identity'
 import {
-  buildLayoutSeed,
-  buildWindows,
-  layoutContent,
-  mergeWithPrevious
-} from './board-layout-seed'
-import { applyRestore, parseRestoreSeed, type RestoreSeed } from './board-restore'
+  layoutFileContent,
+  layoutFileText,
+  parseLayoutFile,
+  seedOfBoard,
+  type LayoutFile
+} from './board-layout-boards'
+import { buildLayoutSeed, buildWindows, mergeWithPrevious } from './board-layout-seed'
+import { applyRestore } from './board-restore'
 import type { BoardTerminal } from './board-terminal-listing'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore } from './dudu-ade-store'
@@ -25,26 +27,16 @@ export function useBoardLayoutFiles(args: {
   terminals: BoardTerminal[]
   meta: Map<string, BoardTerminalMeta>
   providerIds: Record<string, string>
-  savedLayout: RestoreSeed | null
   layoutText: string | null
   restored: boolean
   /** Keeps the current layout so one undo brings it back. */
   rememberLayout: () => void
 }): { saveLayout: () => void; restoreLayout: () => void } {
-  const {
-    identities,
-    terminals,
-    meta,
-    providerIds,
-    savedLayout,
-    layoutText,
-    restored,
-    rememberLayout
-  } = args
-  const latest = useRef({ identities, terminals, meta, providerIds, savedLayout, restored })
-  latest.current = { identities, terminals, meta, providerIds, savedLayout, restored }
-  // What was last written, so windows that closed since keep their place in the next save too.
-  const previous = useRef<RestoreSeed | null>(null)
+  const { identities, terminals, meta, providerIds, layoutText, restored, rememberLayout } = args
+  const latest = useRef({ identities, terminals, meta, providerIds, layoutText, restored })
+  latest.current = { identities, terminals, meta, providerIds, layoutText, restored }
+  // What was last written (every board), so windows that closed since keep their place in the next save too.
+  const previous = useRef<LayoutFile | null>(null)
 
   const build = useCallback((): string | null => {
     const now = latest.current
@@ -53,7 +45,7 @@ export function useBoardLayoutFiles(args: {
     }
     const store = useDuduAdeStore.getState()
     const named = now.identities.filter((card) => card.name && card.key in store.board.cards)
-    if (named.length === 0) {
+    if (named.length === 0 && Object.keys(store.board.notes).length === 0) {
       return null
     }
     const windows = buildWindows(now.terminals, now.identities, {
@@ -65,23 +57,25 @@ export function useBoardLayoutFiles(args: {
     })
     const seed = buildLayoutSeed(store.board, now.identities, now.providerIds, new Date(), windows)
     const liveNames = new Set(now.identities.flatMap((card) => (card.name ? [card.name] : [])))
-    const merged = mergeWithPrevious(seed, previous.current ?? now.savedLayout, liveNames)
-    return JSON.stringify(merged, null, 2)
+    const file = previous.current ?? parseLayoutFile(now.layoutText)
+    const ids = store.workspaces.boards.map((entry) => entry.id)
+    const merged = mergeWithPrevious(seed, seedOfBoard(file, store.board.id, ids[0]), liveNames)
+    return layoutFileText(file, { id: store.board.id, seed: merged }, ids)
   }, [])
 
   const saver: LayoutAutoSaver = useMemo(
     () =>
       createLayoutAutoSaver({
         build,
-        contentOf: layoutContent,
+        contentOf: layoutFileContent,
         write: async (text) => {
           const saved = (await window.api.shell.duduAdeWriteBoardLayout?.(text)) ?? false
           if (saved) {
-            previous.current = parseRestoreSeed(text)
+            previous.current = parseLayoutFile(text)
           }
           return saved
         },
-        initialContent: layoutText ? layoutContent(layoutText) : null
+        initialContent: layoutText ? layoutFileContent(layoutText) : null
       }),
     [build, layoutText]
   )
@@ -112,7 +106,12 @@ export function useBoardLayoutFiles(args: {
     void window.api.shell
       .duduAdeReadBoardLayout?.()
       .then((text) => {
-        const seed = text ? parseRestoreSeed(text) : null
+        const store = useDuduAdeStore.getState()
+        const seed = seedOfBoard(
+          parseLayoutFile(text),
+          store.board.id,
+          store.workspaces.boards[0]?.id ?? store.board.id
+        )
         if (!seed) {
           toast(DUDU_ADE_COPY.layoutNone)
           return
