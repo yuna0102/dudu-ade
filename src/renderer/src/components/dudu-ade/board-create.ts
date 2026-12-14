@@ -61,6 +61,26 @@ export function uniqueWindowName(role: string, taken: ReadonlySet<string>): stri
 }
 
 /** Places left empty get a marked spot so the layout still shows where a window belongs. */
+/**
+ * Choices that can no longer be carried out become empty places: a window that closed while the dialog was open,
+ * the same window picked twice (only its first place keeps it), a new terminal without a workspace.
+ */
+export function usableChoices(
+  choices: readonly SlotChoice[],
+  liveKeys: ReadonlySet<string>
+): SlotChoice[] {
+  const used = new Set<string>()
+  return choices.map((choice) => {
+    if (choice.mode === 'live') {
+      if (!liveKeys.has(choice.key) || used.has(choice.key)) {
+        return { mode: 'empty' }
+      }
+      used.add(choice.key)
+    }
+    return choice.mode === 'new' && !choice.worktreeId ? { mode: 'empty' } : choice
+  })
+}
+
 export function planWithPlaceholders(
   plan: TemplatePlan,
   choices: readonly SlotChoice[]
@@ -94,8 +114,9 @@ export function createBoardWithWindows(args: {
   plan: TemplatePlan
   choices: readonly SlotChoice[]
   launch: (slot: TemplateSlot, choice: Extract<SlotChoice, { mode: 'new' }>) => string | null
-}): void {
+}): number {
   const { name, kind, worktrees, plan, choices, launch } = args
+  let failed = 0
   const store = useDuduAdeStore.getState()
   store.addBoard(name, kind, worktrees, planWithPlaceholders(plan, choices))
   const board = useDuduAdeStore.getState().board
@@ -109,8 +130,15 @@ export function createBoardWithWindows(args: {
         store.assignCategory([choice.key], categoryId)
       }
     } else if (choice?.mode === 'new') {
-      const tabId = launch(slot, choice)
-      if (tabId) {
+      let tabId: string | null = null
+      try {
+        tabId = launch(slot, choice)
+      } catch {
+        tabId = null
+      }
+      if (!tabId) {
+        failed += 1
+      } else {
         pendingSlots.push({ tabId, at: slot.at, categoryId, since: Date.now() })
       }
     }
@@ -118,4 +146,5 @@ export function createBoardWithWindows(args: {
   if (pendingSlots.length > 0) {
     store.updateBoard(() => ({ pendingSlots }))
   }
+  return failed
 }

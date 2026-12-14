@@ -35,7 +35,46 @@ export type CodeFileRead =
 
 /** Files a code card shows as text. */
 export const CODE_FILE_EXTENSIONS = [
-  'sql', 'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'py', 'sh', 'zsh', 'bash', 'json', 'yaml', 'yml',
-  'toml', 'css', 'scss', 'html', 'go', 'rs', 'java', 'kt', 'swift', 'rb', 'php', 'c', 'h', 'cpp',
-  'txt', 'env.example', 'graphql', 'prisma', 'md'
+  'sql',
+  'ts',
+  'tsx',
+  'js',
+  'jsx',
+  'mjs',
+  'cjs',
+  'py',
+  'sh',
+  'zsh',
+  'bash',
+  'json',
+  'yaml',
+  'yml',
+  'toml',
+  'css',
+  'scss',
+  'html',
+  'go',
+  'rs',
+  'java',
+  'kt',
+  'swift',
+  'rb',
+  'php',
+  'c',
+  'h',
+  'cpp',
+  'txt',
+  'env.example',
+  'graphql',
+  'prisma',
+  'md'
 ]
+
+/** An outside tool a window used lately: GitHub (gh, git push), Figma, Chrome or Linear. */
+export type AgentToolUse = {
+  paneKey: string
+  tool: 'github' | 'figma' | 'chrome' | 'linear'
+  at: number
+  /** What it did, short: the gh command or the tool's action name. */
+  detail: string
+}

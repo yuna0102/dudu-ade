@@ -207,7 +207,8 @@ export function AppWorkspaceShell(props: {
                     {layout.showRightSidebarControls ? <RightSidebarToggle /> : null}
                   </div>
                 )}
-                <div className="flex flex-1 min-w-0 min-h-0 flex-col">
+                {/* Why: isolate keeps page-level z-indexes (e.g. the task list sticky header, z-40) under the Dudu ADE overlay (z-30). */}
+                <div className="isolate flex flex-1 min-w-0 min-h-0 flex-col">
                   {layout.shouldMountTerminalWorkbench ? (
                     <TerminalWorkbenchContainer isVisible={layout.terminalWorkbenchVisible}>
                       <Suspense fallback={null}>
@@ -244,7 +245,9 @@ export function AppWorkspaceShell(props: {
                     </RecoverableRenderErrorBoundary>
                   </Suspense>
                 </div>
-                <DuduAdeOverlay reserveWindowControls={!layout.showSidebar || !layout.sidebarOpen} />
+                <DuduAdeOverlay
+                  reserveWindowControls={!layout.showSidebar || !layout.sidebarOpen}
+                />
                 {floatingWorkspace.showToggleButton && !capturingPluginShot ? (
                   <MemoFloatingTerminalToggleButton
                     open={floatingWorkspace.open}

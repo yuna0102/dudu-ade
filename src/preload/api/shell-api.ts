@@ -1,5 +1,11 @@
+import type { SharedInstructionStatus } from '../../shared/dudu-ade-shared-instructions'
 import type { SkillSummary } from '../../shared/dudu-ade-skills'
-import type { AgentActivity, CodeFileRead, GitGraph } from '../../shared/dudu-ade-code-board'
+import type {
+  AgentActivity,
+  AgentToolUse,
+  CodeFileRead,
+  GitGraph
+} from '../../shared/dudu-ade-code-board'
 import type { RepoIconPickResult } from '../../shared/repo-icon-pick-failure-copy'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { ShellPathExistence } from '../../shared/path-existence-batch'
@@ -112,4 +118,16 @@ export type ShellApi = {
   duduAdePickCodeFile?: () => Promise<string | null>
   /** Read-only text of a code file inside an open project, the results folder, or one the user picked. */
   duduAdeReadCodeFile?: (path: string) => Promise<CodeFileRead>
+  duduAdeAgentToolUses?: () => Promise<AgentToolUse[]>
+  duduAdeExcludeRelayDir?: (repo: string) => Promise<boolean>
+  duduAdeSharedInstructions?: (repo: string) => Promise<SharedInstructionStatus | null>
+  duduAdeLinkSharedInstructions?: (repo: string) => Promise<SharedInstructionStatus | null>
+  duduAdeReadShared?: (repo: string, name: string) => Promise<BoardMarkdownRead>
+  duduAdeWriteShared?: (args: {
+    repo: string
+    name: string
+    content: string
+    expectedMtime: number | null
+  }) => Promise<BoardMarkdownWrite>
+  duduAdeUnlinkShared?: (repo: string, name: string) => Promise<SharedInstructionStatus | null>
 }

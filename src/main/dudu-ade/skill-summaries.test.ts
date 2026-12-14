@@ -22,9 +22,9 @@ describe('skill summaries', () => {
   it('reads folded and quoted descriptions', async () => {
     const { frontmatterDescription } = await import('./agent-instructions')
     expect(frontmatterDescription('---\ndescription: "Use it."\n---')).toBe('Use it.')
-    expect(frontmatterDescription('---\ndescription: >\n  first line\n  second\nname: x\n---')).toBe(
-      'first line second'
-    )
+    expect(
+      frontmatterDescription('---\ndescription: >\n  first line\n  second\nname: x\n---')
+    ).toBe('first line second')
     expect(frontmatterDescription('---\nname: x\n---')).toBeUndefined()
   })
 })

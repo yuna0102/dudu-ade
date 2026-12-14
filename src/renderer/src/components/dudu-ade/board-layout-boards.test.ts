@@ -40,3 +40,13 @@ describe('layout file with every board', () => {
     expect(layoutFileContent(a)).toBe(layoutFileContent(b))
   })
 })
+
+describe('top level', () => {
+  it('never takes a later board as the first board layout', () => {
+    const text = layoutFileText(parseLayoutFile(null), { id: 'b2', seed: seed('s', '둘') }, [
+      'main',
+      'b2'
+    ])
+    expect(seedOfBoard(parseLayoutFile(text), 'main', 'main')).toBeNull()
+  })
+})

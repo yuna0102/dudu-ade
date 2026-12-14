@@ -36,7 +36,9 @@ describe('board layout', () => {
       { width: 1000, height: 800 }
     )
     expect(viewport?.zoom).toBeLessThan(1)
-    expect(fitViewportToCards([{ x: 0, y: 0, w: 100, h: 100 }], { width: 1000, height: 800 })?.zoom).toBe(1)
+    expect(
+      fitViewportToCards([{ x: 0, y: 0, w: 100, h: 100 }], { width: 1000, height: 800 })?.zoom
+    ).toBe(1)
   })
 })
 
@@ -72,7 +74,10 @@ describe('board categories', () => {
     ]
     for (const preset of ['grid', 'columns', 'row'] as const) {
       const { cards, anchors } = arrangeGroups(groups, sizes, preset)
-      const g1 = categoryFrameRect({ anchor: anchors.g1 }, ['a', 'b', 'c'].map((key) => cards[key]))
+      const g1 = categoryFrameRect(
+        { anchor: anchors.g1 },
+        ['a', 'b', 'c'].map((key) => cards[key])
+      )
       const g2 = categoryFrameRect({ anchor: anchors.g2 }, [cards.d])
       expect(g1.x + g1.w <= g2.x || g2.x + g2.w <= g1.x || g1.y + g1.h <= g2.y).toBe(true)
       expect(anchors.g1).toEqual({ x: g1.x, y: g1.y })

@@ -22,9 +22,7 @@ export function useAssetOriginal(asset: CollectedAsset): string {
     }
     let cancelled = false
     void readIndex().then(({ entries }) => {
-      const name = findIndexEntry(asset.location, entries)
-        ?.name.split('(')[0]
-        .trim()
+      const name = findIndexEntry(asset.location, entries)?.name.split('(')[0].trim()
       if (!cancelled) {
         setIndexed(name || null)
       }

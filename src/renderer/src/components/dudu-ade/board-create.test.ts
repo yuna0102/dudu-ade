@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { defaultChoices, planWithPlaceholders, uniqueWindowName } from './board-create'
+import {
+  defaultChoices,
+  planWithPlaceholders,
+  uniqueWindowName,
+  usableChoices
+} from './board-create'
 import { templatePlan } from './board-templates'
 
 describe('new board window places', () => {
@@ -31,5 +36,28 @@ describe('new board window places', () => {
     ])
     expect(marked.pieces.length - plan.pieces.length).toBe(2)
     expect(marked.pieces.at(-1)?.note.text).toContain('코드 리뷰')
+  })
+})
+
+describe('usable choices', () => {
+  it('empties closed, repeated and workspace-less places', () => {
+    const fresh = {
+      mode: 'new' as const,
+      agent: 'claude' as const,
+      model: '',
+      worktreeId: '',
+      prompt: ''
+    }
+    expect(
+      usableChoices(
+        [
+          { mode: 'live', key: 'a' },
+          { mode: 'live', key: 'a' },
+          { mode: 'live', key: 'gone' },
+          fresh
+        ],
+        new Set(['a'])
+      ).map((c) => c.mode)
+    ).toEqual(['live', 'empty', 'empty', 'empty'])
   })
 })

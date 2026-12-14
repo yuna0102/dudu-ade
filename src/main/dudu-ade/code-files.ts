@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { extname, isAbsolute, join, resolve } from 'node:path'
+import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { app, dialog, ipcMain } from 'electron'
 import { CODE_FILE_EXTENSIONS, type CodeFileRead } from '../../shared/dudu-ade-code-board'
 import { isInside } from './board-markdown-paths'
@@ -9,8 +9,17 @@ import { outRoot } from './user-paths'
 const MAX_BYTES = 1024 * 1024
 const approvedFile = (): string => join(app.getPath('userData'), 'dudu-ade-code-approved.json')
 
+// A relay's conductor writes this one file in whatever worktree the relay runs in.
+const RELAY_NEXT = /\/\.dudu-relay\/[A-Za-z0-9_-]+\/next\.json$/
+
+// Key and credential files stay out of cards even when their extension is a code one.
+const SECRET_NAME = /^\.env|secret|credential|service[-_]?account|private[-_]?key/i
+
 export function isCodeFileName(path: string): boolean {
-  return CODE_FILE_EXTENSIONS.includes(extname(path).slice(1).toLowerCase())
+  return (
+    CODE_FILE_EXTENSIONS.includes(extname(path).slice(1).toLowerCase()) &&
+    !SECRET_NAME.test(basename(path))
+  )
 }
 
 /** A code card may read a code file the user picked, or one inside an open project or the results folder. */
@@ -18,19 +27,28 @@ export function isReadableCodePath(
   path: unknown,
   allowed: { roots: readonly string[]; approved: ReadonlySet<string> }
 ): path is string {
-  if (typeof path !== 'string' || !isAbsolute(path) || path.includes('\0') || resolve(path) !== path) {
+  if (
+    typeof path !== 'string' ||
+    !isAbsolute(path) ||
+    path.includes('\0') ||
+    resolve(path) !== path
+  ) {
     return false
   }
   return (
     isCodeFileName(path) &&
-    (allowed.approved.has(path) || allowed.roots.some((root) => isInside(root, path)))
+    (allowed.approved.has(path) ||
+      RELAY_NEXT.test(path) ||
+      allowed.roots.some((root) => isInside(root, path)))
   )
 }
 
 function loadApproved(): Set<string> {
   try {
     const list = JSON.parse(readFileSync(approvedFile(), 'utf8')) as unknown
-    return new Set(Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [])
+    return new Set(
+      Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : []
+    )
   } catch {
     return new Set()
   }
@@ -71,7 +89,10 @@ export function registerCodeFileHandlers(getProjectRoots: () => string[]): void 
     if (real !== path && !isReadableCodePath(real, { roots: roots(), approved })) {
       return { status: 'denied' }
     }
-    const info = await stat(real)
+    const info = await stat(real).catch(() => null)
+    if (!info) {
+      return { status: 'missing' }
+    }
     if (info.size > MAX_BYTES) {
       return { status: 'too-large' }
     }

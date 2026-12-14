@@ -143,7 +143,9 @@ export function adoptByName(
 export function recordIdentities(
   board: BoardLayout,
   live: readonly CardIdentity[],
-  now: number
+  now: number,
+  /** Role names other boards recorded for the same windows. */
+  otherNames: Readonly<Record<string, string>> = {}
 ): BoardLayout {
   let names = board.names
   let seenAt = board.seenAt
@@ -153,7 +155,17 @@ export function recordIdentities(
     if (!(card.key in board.cards)) {
       continue
     }
-    if (card.name && names?.[card.key] !== card.name) {
+    const other = otherNames[card.key]
+    // A window brought from another board keeps the role name it has there, not its tab's name.
+    if (
+      other &&
+      !card.fromDesk &&
+      names?.[card.key] !== other &&
+      (names?.[card.key] === undefined || names[card.key] === card.name)
+    ) {
+      names = { ...names, [card.key]: other }
+      changed = true
+    } else if (card.name && names?.[card.key] !== card.name) {
       // A title the agent wrote must not replace the role name the desk gave; only the desk corrects a name.
       if (names?.[card.key] === undefined || card.fromDesk) {
         if (card.fromDesk && names?.[card.key] !== undefined) {
@@ -233,12 +245,13 @@ export function reconcileIdentity(
   board: BoardLayout,
   live: readonly CardIdentity[],
   seed: RestoreSeed | null,
-  now: number
+  now: number,
+  otherNames: Readonly<Record<string, string>> = {}
 ): BoardLayout | null {
   let next = adoptByName(board, live, now)
   const restored = seed ? applyRestore(next, seed, live) : null
   next = restored ?? next
-  next = recordIdentities(next, live, now)
+  next = recordIdentities(next, live, now, otherNames)
   next = pruneDeadCards(next, new Set(live.map((card) => card.key)), now)
   const links = migrateLinkFingerprints(next.links, next.names)
   next = links === next.links ? next : { ...next, links: [...links] }

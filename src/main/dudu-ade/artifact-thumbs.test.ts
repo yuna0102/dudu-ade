@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('electron', () => ({ app: { getPath: () => '/tmp' }, ipcMain: { handle: vi.fn() }, webContents: {} }))
+vi.mock('electron', () => ({
+  app: { getPath: () => '/tmp' },
+  ipcMain: { handle: vi.fn() },
+  webContents: {}
+}))
 
 import { isThumbId } from './artifact-thumbs'
 

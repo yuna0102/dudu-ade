@@ -1,11 +1,8 @@
 import { useState } from 'react'
+import { NOTE_MENU } from './board-note-menu'
 import {
-  CheckSquare,
-  Columns3,
   Eye,
   FolderPlus,
-  GitBranch,
-  Globe,
   LayoutGrid,
   AlignHorizontalSpaceAround,
   AlignStartHorizontal,
@@ -30,8 +27,7 @@ import {
   Plus,
   RefreshCw,
   SquareTerminal,
-  StickyNote,
-  Type
+  FileCode2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -47,18 +43,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { BoardNote, BoardNoteKind, LayoutPreset } from './board-layout-state'
 import { BoardCardPickers, type BoardCardPicker } from './BoardCardPickers'
+import { BoardViewToggle } from './BoardViewToggle'
+import { pickCodeCard } from './CodeFileBody'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import type { AlignMode } from './board-selection'
 import type { BoardTool } from './use-board-tools'
-
-const NOTE_MENU: { kind: BoardNoteKind; label: string; icon: typeof StickyNote }[] = [
-  { kind: 'sticky', label: '스티커 메모', icon: StickyNote },
-  { kind: 'text', label: '텍스트', icon: Type },
-  { kind: 'checklist', label: '체크리스트', icon: CheckSquare },
-  { kind: 'kanban', label: '칸반', icon: Columns3 },
-  { kind: 'web', label: '웹 타일 (localhost 미리보기)', icon: Globe },
-  { kind: 'git', label: 'Git 상태 카드', icon: GitBranch }
-]
 
 const PRESETS: { preset: LayoutPreset; label: string }[] = [
   { preset: 'grid', label: DUDU_ADE_COPY.presetGrid },
@@ -155,6 +144,7 @@ export function BoardToolbar({
       className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-lg border border-border bg-card/95 p-1 shadow-xs"
       onPointerDown={(event) => event.stopPropagation()}
     >
+      <BoardViewToggle />
       {TOOLS.map(({ tool: id, label, icon: Icon }) => (
         <Button
           key={id}
@@ -261,6 +251,10 @@ export function BoardToolbar({
           <DropdownMenuItem onSelect={() => setPicker('markdown')}>
             <FileText />
             {DUDU_ADE_COPY.markdownCard}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void pickCodeCard(onAddNote)}>
+            <FileCode2 />
+            코드 파일 (SQL 등, 복사용)
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

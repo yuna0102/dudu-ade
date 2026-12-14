@@ -69,7 +69,8 @@ export function layoutFileText(
   }
   boards[active.id] = active.seed
   const firstId = boardIds[0]
-  const top = boards[firstId] ?? previous.top ?? active.seed
+  // The top level is the first board's layout; an old top level only stands in while that board has no entry.
+  const top = boards[firstId] ?? (active.id === firstId ? active.seed : (previous.top ?? {}))
   return JSON.stringify({ ...top, boards }, null, 2)
 }
 

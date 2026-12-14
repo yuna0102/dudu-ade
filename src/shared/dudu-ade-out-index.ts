@@ -82,14 +82,19 @@ export function leadingDate(text: string): { date: string; rest: string } | null
   }
   const month = match[2] ?? match[4] ?? match[6]
   const day = match[3] ?? match[5] ?? match[7]
-  return { date: `${month.padStart(2, '0')}${day.padStart(2, '0')}`, rest: text.slice(match[0].length) }
+  return {
+    date: `${month.padStart(2, '0')}${day.padStart(2, '0')}`,
+    rest: text.slice(match[0].length)
+  }
 }
 
 /**
  * One dated line of the index: a table row (| date | name | link | local | memo |) or a list line
  * (- date name | link | local | memo). Anything else is null.
  */
-function indexRow(line: string): { date: string; name: string; link: string; local: string } | null {
+function indexRow(
+  line: string
+): { date: string; name: string; link: string; local: string } | null {
   const trimmed = line.trim()
   if (trimmed.startsWith('|')) {
     const cells = trimmed.split('|').map((cell) => cell.trim())
@@ -101,7 +106,10 @@ function indexRow(line: string): { date: string; name: string; link: string; loc
   if (!trimmed.startsWith('- ') || !trimmed.includes('|')) {
     return null
   }
-  const cells = trimmed.slice(2).split('|').map((cell) => cell.trim())
+  const cells = trimmed
+    .slice(2)
+    .split('|')
+    .map((cell) => cell.trim())
   const dated = leadingDate(cells[0])
   return dated && dated.rest
     ? { date: dated.date, name: dated.rest, link: cells[1] ?? '', local: cells[2] ?? '' }
