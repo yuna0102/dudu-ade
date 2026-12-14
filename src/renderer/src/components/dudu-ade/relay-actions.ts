@@ -3,98 +3,82 @@ import { uniqueWindowName } from './board-create'
 import { newBoardId } from './board-layout-state'
 import { sendToCard } from './board-link-send'
 import type { BoardTerminal } from './board-terminal-listing'
-import { useDuduAdeStore } from './dudu-ade-store'
 import { launchAgentWindow } from './launch-agent-window'
+import { loadSkills, suggestSkills } from './skill-suggest'
 import {
-  conductorPrompt,
+  headOf,
   memberOf,
   nextFile,
-  resultFile,
   parseNext,
   reportPrompt,
-  runningSteps,
+  resultFile,
+  runningNodes,
   workerPrompt,
   type BoardRelay,
   type RelayAsk,
-  type RelayStep
+  type RelayNode
 } from './relay'
+import { ensureLinks } from './relay-head'
+import { relayRelations } from './relay-process'
+import { patchNode, relayNow, setRelay, store, terminalOf } from './relay-store'
 
-export const relayNow = (): BoardRelay | undefined => useDuduAdeStore.getState().board.relay
+export { ensureLinks, headOutdated, tellHead } from './relay-head'
+export { patchNode, relayNow, setRelay, terminalOf } from './relay-store'
 
-export const setRelay = (patch: (relay: BoardRelay) => Partial<BoardRelay>): void =>
-  useDuduAdeStore
-    .getState()
-    .updateBoard((board) =>
-      board.relay ? { relay: { ...board.relay, ...patch(board.relay) } } : {}
-    )
-
-export type Slot = NonNullable<
-  ReturnType<typeof useDuduAdeStore.getState>['board']['pendingSlots']
->[number]
-
-/** A new window's place: right of a card, stacked when several open at once, with a labeled line from it. */
-export function slotNextTo(fromKey: string, tabId: string, label: string, row: number): Slot[] {
-  const at = useDuduAdeStore.getState().board.cards[fromKey]
-  return at
-    ? [
+/** Opens a window for a node and binds it once it shows up on the board. */
+export function openNodeWindow(
+  nodeId: string,
+  opts: { member: string; worktreeId: string; name: string; prompt?: string }
+): string | null {
+  const relay = relayNow()
+  const member = memberOf(opts.member)
+  const name = uniqueWindowName(opts.name, new Set(Object.values(store().board.names ?? {})))
+  const tabId =
+    relay &&
+    launchAgentWindow({
+      agent: member.agent,
+      model: member.model,
+      worktreeId: opts.worktreeId,
+      name,
+      prompt: opts.prompt ?? ''
+    })
+  if (!tabId || !relay) {
+    toast(`${opts.name} 창을 열지 못했습니다. 작업 공간을 확인해 주세요.`)
+    return null
+  }
+  const head = headOf(relay)?.cardKey
+  const at = head ? store().board.cards[head] : undefined
+  patchNode(nodeId, { pendingTab: tabId, cardKey: undefined, member: opts.member })
+  if (at) {
+    store().updateBoard((board) => ({
+      pendingSlots: [
+        ...(board.pendingSlots ?? []),
         {
           tabId,
-          at: { ...at, x: at.x + at.w + 80, y: at.y + row * (at.h + 40) },
+          at: { ...at, x: at.x + at.w + 80, y: at.y },
           categoryId: null,
-          since: Date.now(),
-          link: { from: fromKey, label }
+          since: Date.now()
         }
       ]
-    : []
-}
-
-export function openWindow(
-  relay: BoardRelay,
-  memberId: string,
-  role: string,
-  prompt: string,
-  taken: Set<string>
-): string | null {
-  const member = memberOf(memberId)
-  const name = uniqueWindowName(role, taken)
-  taken.add(name)
-  const tabId = launchAgentWindow({
-    agent: member.agent,
-    model: member.model,
-    worktreeId: relay.worktreeId,
-    name,
-    prompt
-  })
-  if (!tabId) {
-    toast(`${role} 창을 열지 못했습니다. 작업 공간을 확인해 주세요.`)
+    }))
   }
   return tabId
 }
 
-export const takenNames = (): Set<string> =>
-  new Set(Object.values(useDuduAdeStore.getState().board.names ?? {}))
-
-/** Keeps .dudu-relay out of git, then opens the conductor next to the starting card. */
-export function startRelay(relay: BoardRelay): boolean {
-  void window.api.shell.duduAdeExcludeRelayDir?.(relay.worktreePath).then((ok) => {
-    if (!ok) {
-      toast('.dudu-relay 를 git 제외에 넣지 못했습니다. 커밋할 때 빼 주세요')
+/** A window opened for a node appeared on the board: the node is that terminal now. */
+export function bindPending(terminals: readonly BoardTerminal[]): void {
+  const relay = relayNow()
+  for (const node of relay?.nodes ?? []) {
+    const found = node.pendingTab && terminals.find((t) => t.tabId === node.pendingTab)
+    if (found) {
+      patchNode(node.id, { cardKey: found.key, pendingTab: undefined })
+      ensureLinks()
     }
-  })
-  const tabId = openWindow(relay, relay.conductor, '지휘', conductorPrompt(relay), takenNames())
-  if (!tabId) {
-    return false
   }
-  useDuduAdeStore.getState().updateBoard((board) => ({
-    relay: { ...relay, conductorTab: tabId },
-    pendingSlots: [...(board.pendingSlots ?? []), ...slotNextTo(relay.fromKey, tabId, '지휘', 0)]
-  }))
-  toast('지휘 창을 열었습니다. 과업을 나눠 담당을 정합니다')
-  return true
 }
 
-/** Hands a batch of steps out at once: an earlier worker's window when reuse names it, otherwise new windows. */
-export async function runSteps(
+/** Hands a batch out at once: each ask goes into its node's terminal, or a new window when none is bound. */
+export async function handOut(
   asks: RelayAsk[],
   terminals: readonly BoardTerminal[]
 ): Promise<void> {
@@ -102,103 +86,116 @@ export async function runSteps(
   if (!relay || asks.length === 0) {
     return
   }
-  const batch = (relay.steps.at(-1)?.batch ?? -1) + 1
-  const start = relay.steps.length
-  const planned: BoardRelay = {
-    ...relay,
-    proposal: undefined,
-    steps: [
-      ...relay.steps,
-      ...asks.map((ask, offset): RelayStep => ({
-        ...ask,
-        id: ask.id ?? newBoardId(),
-        file: resultFile(relay, start + offset, ask.role),
-        batch
-      }))
-    ]
-  }
-  const conductorKey = terminals.find((t) => t.tabId === relay.conductorTab)?.key ?? relay.fromKey
-  const taken = takenNames()
-  const slots: Slot[] = []
-  const tabs: (string | null)[] = []
-  for (const [offset, ask] of asks.entries()) {
-    const prompt = workerPrompt(planned, start + offset)
-    const again = ask.reuse
-      ? relay.steps.findLast((s) => s.role === ask.reuse && s.tabId)
-      : undefined
-    const reused = terminals.find((t) => again && t.tabId === again.tabId)
-    if (reused && (await sendToCard(reused, prompt).catch(() => false))) {
-      tabs.push(reused.tabId)
+  const batch = relay.batch + 1
+  const nodes = relay.nodes.map((node) => {
+    const ask = asks.find((a) => a.node === node.id)
+    return ask
+      ? {
+          ...node,
+          ask: ask.ask,
+          batch,
+          file: resultFile(relay, batch, `${node.id}-${node.role}`),
+          state: 'running' as const
+        }
+      : node.state === 'waiting'
+        ? { ...node, state: undefined }
+        : node
+  })
+  const planned: BoardRelay = { ...relay, nodes, batch, proposal: undefined, done: undefined }
+  setRelay(() => ({ nodes, batch, proposal: undefined, done: undefined }))
+  const relations = relayRelations(planned, store().board.links)
+  const skills = await loadSkills()
+  for (const ask of asks) {
+    const node = nodes.find((n) => n.id === ask.node)
+    if (!node) {
       continue
     }
-    const tabId = openWindow(relay, ask.member, ask.role, prompt, taken)
-    tabs.push(tabId)
-    if (tabId) {
-      slots.push(...slotNextTo(conductorKey, tabId, ask.role, slots.length))
+    const fit =
+      memberOf(node.member).agent === 'claude'
+        ? suggestSkills(`${node.role} ${ask.ask}`, skills)
+        : []
+    const prompt =
+      workerPrompt(planned, node, relations) +
+      (fit.length > 0
+        ? `\n참고할 스킬: ${fit.map((skill) => skill.name).join(', ')} (맞으면 먼저 읽고 진행해 주세요)`
+        : '')
+    const terminal = terminalOf(node, terminals)
+    // A bound terminal that failed to take the prompt keeps its node; only an unbound node opens a window.
+    const ok = terminal
+      ? await sendToCard(terminal, prompt).catch(() => false)
+      : !!openNodeWindow(node.id, {
+          member: node.member,
+          worktreeId: relay.worktreeId,
+          name: node.role,
+          prompt
+        })
+    if (!ok) {
+      if (terminal) {
+        toast(`${node.role} 터미널에 보내지 못했습니다. 노드 팝오버에서 다시 보내 주세요`)
+      }
+      patchNode(node.id, { state: undefined, file: undefined, batch: undefined })
     }
   }
-  const failed = asks.filter((_, at) => !tabs[at])
-  useDuduAdeStore.getState().updateBoard((board) => ({
-    relay: {
-      ...planned,
-      steps: planned.steps
-        .map((step, at) =>
-          at < start
-            ? step
-            : { ...step, tabId: tabs[at - start] ?? undefined, state: 'running' as const }
-        )
-        .filter((step, at) => at < start || !!step.tabId),
-      proposal: failed.length > 0 ? failed : undefined
-    },
-    pendingSlots: [...(board.pendingSlots ?? []), ...slots]
-  }))
 }
 
-/** Tells the conductor once every step of the running batch is done. */
+/** Tells the head once every node of the running batch is done. */
 async function reportBatch(terminals: readonly BoardTerminal[], batch: number): Promise<void> {
   const relay = relayNow()
-  const conductor = terminals.find((t) => relay && t.tabId === relay.conductorTab)
+  const head = relay && terminalOf(headOf(relay), terminals)
   const sent =
-    relay &&
-    conductor &&
-    (await sendToCard(conductor, reportPrompt(relay, batch)).catch(() => false))
+    relay && head && (await sendToCard(head, reportPrompt(relay, batch)).catch(() => false))
   if (!sent) {
-    toast('지휘 창에 알리지 못했습니다. 지휘 창이 열려 있는지 확인해 주세요')
+    toast('헤드 터미널에 알리지 못했습니다. 창이 열려 있는지 확인해 주세요')
   }
 }
 
-/** Records a step's progress; the batch's last finished step sends the report. */
-export function markStep(
-  index: number,
+/** Records a node's progress; the batch's last finished node sends the report. */
+export function markNode(
+  id: string,
   state: 'seen' | 'done',
   terminals: readonly BoardTerminal[]
 ): void {
-  setRelay((relay) => ({ steps: relay.steps.map((s, at) => (at === index ? { ...s, state } : s)) }))
+  patchNode(id, { state })
   const relay = relayNow()
-  if (state === 'done' && relay && runningSteps(relay).length === 0) {
-    void reportBatch(terminals, relay.steps[index].batch)
+  const batch = relay?.nodes.find((n) => n.id === id)?.batch
+  if (state === 'done' && relay && batch !== undefined && runningNodes(relay).length === 0) {
+    void reportBatch(terminals, batch)
   }
 }
 
-/** The user says the running steps are done (for windows whose status cannot be read). */
+/** The user says the running nodes are done (for windows whose status cannot be read). */
 export function finishRunning(terminals: readonly BoardTerminal[]): void {
   const relay = relayNow()
-  const batch = relay ? runningSteps(relay)[0]?.batch : undefined
+  const batch = relay ? runningNodes(relay)[0]?.batch : undefined
   if (!relay || batch === undefined) {
     return
   }
   setRelay((r) => ({
-    steps: r.steps.map((s) =>
-      s.state === 'running' || s.state === 'seen' ? { ...s, state: 'done' } : s
+    nodes: r.nodes.map((n) =>
+      n.state === 'running' || n.state === 'seen' ? { ...n, state: 'done' } : n
     )
   }))
   void reportBatch(terminals, batch)
 }
 
-/** Reads next.json once; new steps run, wait for the user, or end the relay. */
+/** Reads next.json once; new asks run, wait for the user, or end the run. A later goal goes on after done. */
+let reading = false
+
 export async function readNext(terminals: readonly BoardTerminal[]): Promise<void> {
+  if (reading) {
+    return
+  }
+  reading = true
+  try {
+    await readNextOnce(terminals)
+  } finally {
+    reading = false
+  }
+}
+
+async function readNextOnce(terminals: readonly BoardTerminal[]): Promise<void> {
   const relay = relayNow()
-  if (!relay || runningSteps(relay).length > 0 || relay.proposal || relay.done) {
+  if (!relay || runningNodes(relay).length > 0 || relay.proposal) {
     return
   }
   const read = await window.api.shell
@@ -207,19 +204,36 @@ export async function readNext(terminals: readonly BoardTerminal[]): Promise<voi
   if (read?.status !== 'ok' || read.mtime <= relay.planMtime) {
     return
   }
-  const next = parseNext(read.content, relay.members)
+  const workers = relay.nodes.filter((n) => !n.conductor).map((n) => n.id)
+  const next = parseNext(read.content, workers)
   setRelay(() => ({ planMtime: read.mtime }))
   if (!next) {
-    toast('지휘 창이 쓴 next.json 을 읽지 못했습니다. 형식이나 담당 이름을 확인해 주세요')
+    toast('헤드가 쓴 next.json 을 읽지 못했습니다. 형식이나 노드 id 를 확인해 주세요')
   } else if ('done' in next) {
     setRelay(() => ({ done: next.done }))
   } else if (relay.confirmEach || next.some((ask) => ask.pause)) {
-    setRelay(() => ({ proposal: next.map((ask) => ({ ...ask, id: newBoardId() })) }))
+    setRelay((r) => ({
+      proposal: next.map((ask) => ({ ...ask, id: newBoardId() })),
+      nodes: r.nodes.map((n) =>
+        next.some((a) => a.node === n.id) ? { ...n, state: 'waiting' as const } : n
+      )
+    }))
   } else {
-    await runSteps(next, terminals)
+    await handOut(next, terminals)
   }
 }
 
-/** Stops tracking; every window stays open. */
-export const stopRelay = (): void =>
-  useDuduAdeStore.getState().updateBoard(() => ({ relay: undefined }))
+/** Sends the user's own line straight into a node's terminal. */
+export async function quickSend(
+  node: RelayNode,
+  text: string,
+  terminals: readonly BoardTerminal[]
+): Promise<boolean> {
+  const terminal = terminalOf(node, terminals)
+  const sent = !!terminal && (await sendToCard(terminal, text).catch(() => false))
+  toast(sent ? `${node.role} 터미널에 보냈습니다` : '터미널에 보내지 못했습니다')
+  return sent
+}
+
+/** Stops the relay; every window and board link stays. */
+export const stopRelay = (): void => store().updateBoard(() => ({ relay: undefined }))

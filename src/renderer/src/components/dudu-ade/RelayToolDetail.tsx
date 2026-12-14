@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils'
-import type { AgentToolUse } from '../../../../shared/dudu-ade-code-board'
+import type { OutsideTool } from '../../../../shared/dudu-ade-code-board'
 import { paneKeyOf } from './board-agent-labels'
 import type { BoardTerminal } from './board-terminal-listing'
 import { cardDisplayTitle } from './BoardTerminalCard'
@@ -19,9 +19,13 @@ export function RelayToolDetail({
   tool,
   repoPath,
   terminals,
-  now
+  now,
+  pinned,
+  onUnpin
 }: {
-  tool: AgentToolUse['tool']
+  pinned: boolean
+  onUnpin: () => void
+  tool: OutsideTool
   repoPath: string
   terminals: BoardTerminal[]
   now: number
@@ -42,6 +46,18 @@ export function RelayToolDetail({
         <span className="font-semibold">{`${TOOL_META[tool].label} 사용 현황`}</span>
         {tool === 'github' && (
           <span className={cn('ml-auto text-2xs font-medium', PR_TONE[pr.tone])}>{pr.label}</span>
+        )}
+        {pinned && (
+          <button
+            type="button"
+            onClick={onUnpin}
+            className={cn(
+              'rounded px-1.5 text-2xs text-muted-foreground hover:bg-muted',
+              tool !== 'github' && 'ml-auto'
+            )}
+          >
+            흐름에서 빼기
+          </button>
         )}
       </div>
       {tool === 'github' && pr.pr && (

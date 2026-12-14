@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils'
 import { readPersistedJson, writePersistedJsonSoon } from './dudu-ade-persistence'
 
 /** Bump when the guide gains pages, so a new build shows it once again. */
-const GUIDE_VERSION = '2026-12-14c'
+const GUIDE_VERSION = '2026-12-14e'
 const SEEN_KEY = 'dudu-ade:guide-seen'
 
 const PAGES: { icon: LucideIcon; title: string; steps: string[] }[] = [
@@ -50,20 +50,20 @@ const PAGES: { icon: LucideIcon; title: string; steps: string[] }[] = [
   },
   {
     icon: Workflow,
-    title: '릴레이: 지휘가 담당을 정해 차례로 맡기기',
+    title: '릴레이: 노드 하나가 보드의 터미널 하나',
     steps: [
-      '모델 칩 메뉴에서 "릴레이 시작"을 누릅니다',
-      '목표를 적고 지휘 모델과 맡길 수 있는 AI 를 고릅니다',
-      '지휘가 일을 나눠 담당을 정하고, 서로 기다릴 필요 없는 일은 동시에 맡깁니다. 결과는 .dudu-relay 파일로 주고받습니다(git 제외 자동 등록)'
+      '"+ 추가" 메뉴나 보드 위쪽 "릴레이 시작"에서 헤드 터미널과 노드로 넣을 터미널을 고릅니다',
+      '▶ 실행에 목표를 적거나, 헤드 터미널에서 상의한 뒤 "시작해줘" 라고 하면 헤드가 노드별로 나눠 맡깁니다',
+      '각 노드의 터미널에 지시가 들어가고, 결과는 .dudu-relay 파일로 주고받습니다(git 제외 자동 등록)'
     ]
   },
   {
     icon: Waypoints,
     title: '흐름 보기: 누가 무슨 일을 하는지 보고 고치기',
     steps: [
-      '보드 위 릴레이 막대에서 흐름을 펼칩니다. 같은 열의 노드는 동시에 일하는 담당입니다',
-      '노드를 누르면 진행 상황과 편집 칸이 열립니다. 아이콘, 모델, 역할 이름, 요청 내용을 바꾸고 적용하거나 뺄 수 있습니다',
-      '노드를 끌어 옮기고, 오른쪽 점을 다른 노드에 끌어 놓으면 연결선이 생기며, 선을 누르면 지워집니다'
+      '노드를 누르면 옆에 팝오버가 뜹니다. 진행 상황을 보고 그 터미널에 바로 지시할 수 있고, 설정 더 보기에서 터미널, 모델, 역할을 바꾸거나 새 터미널을 엽니다',
+      '연결선 위 이름표를 누르면 연결 관계(규칙, 방향, 알림 시점)를 고치고 적용합니다. 새 선은 관계가 자동으로 정해지고, 보드의 터미널 연결선과 같은 것입니다',
+      '노드 오른쪽 위 터미널 아이콘은 원본 터미널로 이동하고, 아래쪽 작은 아이콘은 산출물을 엽니다(코드는 VS Code)'
     ]
   },
   {
@@ -90,16 +90,16 @@ const PAGES: { icon: LucideIcon; title: string; steps: string[] }[] = [
     steps: [
       '허락이나 선택을 기다리는 창, 릴레이 다음 담당 확인, 오류로 멈춘 창, 끝났지만 아직 안 본 창이 모입니다',
       '급한 순서(결정 필요, 확인 필요, 끝남)로 정렬되고, 누르면 그 터미널 창으로 바로 이동합니다',
-      '보드 템플릿에 기본으로 들어 있고, "+ 카드"에서 추가하거나 카드의 X 로 지울 수 있습니다'
+      '보드 템플릿에 기본으로 들어 있고, "+ 추가"에서 추가하거나 카드의 X 로 지울 수 있습니다'
     ]
   },
   {
     icon: Plug,
-    title: '외부 툴 상태: GitHub, Figma, Chrome, Linear',
+    title: '릴레이 안의 툴 노드: GitHub, Figma, Chrome, Linear',
     steps: [
-      '"외부 툴 상태" 카드에서 각 창이 최근에 쓴 gh 명령, Figma, Chrome, Linear 사용을 봅니다',
-      'GitHub 은 지금 브랜치의 PR 상태(CI 검사 중, CI 실패, 리뷰 대기, merge 준비 완료)를 바로 보여 줍니다',
-      '릴레이 흐름 끝에도 툴 노드가 붙고, 지금 쓰는 중이면 연결선 위로 점이 움직입니다'
+      '릴레이 흐름 오른쪽 위 "+ 툴 노드"로 GitHub, Figma, Chrome, Linear 노드를 넣습니다. 담당 노드의 오른쪽 점을 끌어 이어 줍니다',
+      '담당 창이 gh 명령이나 Figma, Chrome, Linear 를 쓰면 툴 노드가 자동으로 생기고, 쓰는 중에는 연결선 위로 점이 움직입니다',
+      'GitHub 노드는 지금 브랜치의 PR 상태(CI 검사 중, CI 실패, 리뷰 대기, merge 준비 완료)를 보여 주고, 누르면 누가 무엇을 했는지 보입니다'
     ]
   },
   {

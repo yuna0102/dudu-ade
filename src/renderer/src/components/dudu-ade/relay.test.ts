@@ -1,165 +1,168 @@
 import { describe, expect, it } from 'vitest'
+import type { BoardLink } from './board-layout-state'
+import { nodeOutputs } from './node-outputs'
 import {
-  conductorPrompt,
   parseNext,
+  processPrompt,
   relayTick,
   reportPrompt,
+  validRelay,
   workerPrompt,
   type BoardRelay
 } from './relay'
-import { liveSubagents, relayFlowNodes } from './relay-flow-layout'
+import { relayFlowNodes } from './relay-flow-layout'
+import { autoRelation, columnsOf, relayEdges, relayRelations, statusLine } from './relay-process'
 
 const relay: BoardRelay = {
   id: 'r1',
-  goal: '로그인 화면 추가',
+  goal: '알림 끄기 추가',
   worktreeId: 'w',
   worktreePath: '/repo',
-  fromKey: 'k',
-  where: 'app, main',
-  conductor: 'fable',
-  members: ['opus', 'gemini', 'codex'],
-  confirmEach: false,
-  steps: [
-    {
-      id: 'a',
-      file: '.dudu-relay/r1/1-탐색.md',
-      member: 'gemini',
-      role: '탐색',
-      ask: '찾아 주세요',
-      batch: 0,
-      state: 'done'
-    },
-    {
-      id: 'b',
-      file: '.dudu-relay/r1/2-화면.md',
-      member: 'opus',
-      role: '화면',
-      ask: '화면',
-      batch: 1,
-      state: 'running'
-    },
-    {
-      id: 'c',
-      file: '.dudu-relay/r1/3-테스트.md',
-      member: 'codex',
-      role: '테스트',
-      ask: '테스트',
-      batch: 1,
-      state: 'done'
-    }
+  where: 'app, dev',
+  nodes: [
+    { id: 'h', role: '지휘', cardKey: 'kh', member: 'fable', conductor: true },
+    { id: 'dev', role: '구현', cardKey: 'kd', member: 'opus', scope: '화면과 로직' },
+    { id: 'qa', role: 'QA 점검', cardKey: 'kq', member: 'gemini' },
+    { id: 'cr', role: '최종 검수', member: 'codex' }
   ],
-  planMtime: 0
+  edges: [
+    ['h', 'dev'],
+    ['h', 'qa'],
+    ['dev', 'cr']
+  ],
+  confirmEach: false,
+  planMtime: 0,
+  batch: 0
 }
 
-describe('relay', () => {
-  it('tells the conductor who it may use, how to hand work out and run things at once', () => {
-    const text = conductorPrompt(relay)
-    expect(text).toContain('- gemini: Gemini')
-    expect(text).not.toContain('- haiku')
+describe('relay process', () => {
+  it('drops relays saved before nodes existed', () => {
+    expect(validRelay({ id: 'old', steps: [] } as unknown as BoardRelay)).toBeUndefined()
+    expect(validRelay(relay)).toBe(relay)
+  })
+
+  it('gives every line a relation from the roles', () => {
+    expect(autoRelation(relay.nodes[0], relay.nodes[1]).label).toBe('지시')
+    expect(autoRelation(relay.nodes[2], relay.nodes[1]).label).toBe('권장 목록 반영')
+    expect(autoRelation(relay.nodes[1], relay.nodes[3]).label).toBe('PR 전 검수')
+  })
+
+  it('shows a board arrow between two node terminals as a flow line, with its own rule', () => {
+    const links: BoardLink[] = [
+      { id: 'l', from: 'kq', to: 'kd', label: '반영', rule: '고쳐 주세요' }
+    ]
+    expect(relayEdges(relay, links)).toContainEqual(['qa', 'dev'])
+    const qaDev = relayRelations(relay, links).find((r) => r.from === 'qa')
+    expect(qaDev).toMatchObject({ label: '반영', rule: '고쳐 주세요', auto: false })
+    expect(relayRelations(relay, []).every((r) => r.auto)).toBe(true)
+  })
+
+  it('reads columns left to right from the head', () => {
+    const columns = columnsOf(relay, relay.edges).map((c) => c.map((n) => n.id))
+    expect(columns).toEqual([['h'], ['dev', 'qa'], ['cr']])
+    const { nodes, edges } = relayFlowNodes(relay, relay.edges)
+    expect(nodes).toHaveLength(4)
+    expect(edges).toHaveLength(3)
+  })
+
+  it('tells the head its nodes, terminals, relations and the protocol', () => {
+    const text = processPrompt(relay, (n) => `${n.role} 창`, relayRelations(relay, []))
+    expect(text).toContain('- dev: 구현, 구현 창. 맡는 범위: 화면과 로직')
+    expect(text).toContain('구현 -> 최종 검수 (PR 전 검수)')
     expect(text).toContain('.dudu-relay/r1/next.json')
-    expect(text).toContain('{"parallel":')
+    expect(text).not.toContain('- h:')
   })
 
-  it('points a worker at earlier batches and names its peers', () => {
-    const text = workerPrompt(relay, 1)
-    expect(text).toContain('.dudu-relay/r1/1-탐색.md 중 필요한 것')
-    expect(text).toContain('동시에 일하는 담당: 테스트(Codex)')
-    expect(text).toContain('.dudu-relay/r1/2-화면.md 에 정리해')
-    expect(reportPrompt(relay, 1)).toContain(
-      '화면(Claude opus) .dudu-relay/r1/2-화면.md, 테스트(Codex)'
-    )
-  })
-
-  it('accepts one step, a parallel batch, or done, and only allowed members', () => {
-    expect(
-      parseNext('{"member":"opus","role":"구현","ask":"해 주세요","pause":true}', relay.members)
-    ).toEqual([
-      {
-        member: 'opus',
-        role: '구현',
-        ask: '해 주세요',
-        reason: undefined,
-        pause: true,
-        reuse: undefined
-      }
+  it('accepts only worker node ids from next.json', () => {
+    const workers = ['dev', 'qa', 'cr']
+    expect(parseNext('{"node":"dev","ask":"만들어 주세요"}', workers)).toEqual([
+      { node: 'dev', ask: '만들어 주세요', reason: undefined, pause: false }
     ])
-    const both = parseNext(
-      '{"parallel":[{"member":"opus","role":"a","ask":"x"},{"member":"codex","role":"b","ask":"y"}]}',
-      relay.members
-    )
-    expect(Array.isArray(both) && both.map((ask) => ask.member)).toEqual(['opus', 'codex'])
+    expect(parseNext('{"node":"h","ask":"x"}', workers)).toBeNull()
     expect(
-      parseNext(
-        '{"parallel":[{"member":"opus","role":"a","ask":"x"},{"member":"haiku","role":"b","ask":"y"}]}',
-        relay.members
-      )
-    ).toBeNull()
-    expect(
-      parseNext(
-        `{"parallel":${JSON.stringify(Array.from({ length: 5 }, () => ({ member: 'opus', role: 'a', ask: 'x' })))}}`,
-        relay.members
-      )
-    ).toBeNull()
-    expect(parseNext('{"member":"opus; rm -rf","role":"x","ask":"y"}', relay.members)).toBeNull()
-    expect(parseNext('not json', relay.members)).toBeNull()
-    expect(parseNext('{"done":true,"summary":"끝"}', relay.members)).toEqual({ done: '끝' })
+      parseNext('{"parallel":[{"node":"dev","ask":"a"},{"node":"qa","ask":"b"}]}', workers)
+    ).toHaveLength(2)
+    expect(parseNext('{"done":true,"summary":"끝"}', workers)).toEqual({ done: '끝' })
+    expect(parseNext('nope', workers)).toBeNull()
   })
 
-  it('finishes a step only after it was seen working and went quiet', () => {
-    expect(relayTick({ state: 'running' }, 'active')).toBeNull()
-    expect(relayTick({ state: 'running' }, 'working')).toBe('seen')
-    expect(relayTick({ state: 'seen' }, 'permission')).toBeNull()
-    expect(relayTick({ state: 'seen' }, 'done')).toBe('done')
-    expect(relayTick({ state: 'done' }, 'done')).toBeNull()
-  })
-
-  it('draws goal, conductor and one column per batch, wired column to column, with the user edits on top', () => {
-    const { nodes, edges } = relayFlowNodes(relay)
-    expect(nodes.map((node) => node.id)).toEqual(['goal', 'conductor', 'a', 'b', 'c'])
-    expect(edges).toEqual([
-      ['goal', 'conductor'],
-      ['conductor', 'a'],
-      ['a', 'b'],
-      ['a', 'c']
-    ])
-    const edited = relayFlowNodes({
+  it('gives a worker its ask, earlier results and its relations', () => {
+    const run: BoardRelay = {
       ...relay,
-      layout: { b: { x: 500, y: 300 } },
-      links: { add: [['goal', 'c']], hide: [['a', 'b']] },
-      icons: { a: 'search' }
-    })
-    expect(edited.nodes.find((n) => n.id === 'b')).toMatchObject({ x: 500, y: 300 })
-    expect(edited.nodes.find((n) => n.id === 'a')?.icon).toBe('search')
-    expect(edited.edges).toContainEqual(['goal', 'c'])
-    expect(edited.edges).not.toContainEqual(['a', 'b'])
+      nodes: relay.nodes.map((n) =>
+        n.id === 'qa'
+          ? { ...n, batch: 1, file: '.dudu-relay/r1/1-QA-점검.md', state: 'done' as const }
+          : n.id === 'cr'
+            ? { ...n, batch: 2, ask: '검수해 주세요', file: '.dudu-relay/r1/2-최종-검수.md' }
+            : n
+      )
+    }
+    const cr = run.nodes[3]
+    const text = workerPrompt(run, cr, relayRelations(run, []))
+    expect(text).toContain('요청: 검수해 주세요')
+    expect(text).toContain('앞 단계 결과: .dudu-relay/r1/1-QA-점검.md')
+    expect(text).toContain('구현 -> 최종 검수')
+    expect(reportPrompt(run, 1)).toContain('QA 점검 .dudu-relay/r1/1-QA-점검.md')
   })
 
-  it('hangs live sub-agents under their node and drops quiet ones', () => {
-    const sub = (id: string, lastAt: number) => ({
-      paneKey: 'p',
-      subagent: { id, description: id },
-      repo: '/r',
-      repoName: 'r',
-      branch: 'main',
-      files: [],
-      lastAt
-    })
-    const live = liveSubagents(
-      [sub('old', 0), sub('new', 95_000), sub('mid', 50_000)],
-      'p',
-      100_000
+  it('says in one line what a node is doing', () => {
+    expect(statusLine({ cardKey: undefined }, undefined)).toBe('터미널을 고르거나 새로 여세요')
+    expect(statusLine({ cardKey: 'k', state: 'running', ask: '만들기' }, 'working')).toBe(
+      '진행 중: 만들기'
     )
-    expect(live.map((a) => a.subagent?.id)).toEqual(['new', 'mid'])
-    const { subs } = relayFlowNodes(relay, (node) => (node.id === 'b' ? live : []))
-    expect(subs.map((s) => s.parent)).toEqual(['b', 'b'])
+    expect(statusLine({ cardKey: 'k', state: 'waiting' }, undefined)).toBe('확인 기다리는 중')
+    expect(statusLine({ cardKey: 'k' }, undefined)).toBe('대기: 다음 지시를 기다립니다')
   })
 
-  it('ends the flow with outside tools, linked from the nodes that used them', () => {
-    const { nodes, edges } = relayFlowNodes(relay, () => [], [
-      { tool: 'github', title: 'GitHub', sub: 'PR #7 CI 검사 중', live: true, from: ['b'] }
+  it('marks a running node done after it worked and went quiet', () => {
+    expect(relayTick({ state: 'running' }, 'working')).toBe('seen')
+    expect(relayTick({ state: 'seen' }, 'working')).toBeNull()
+    expect(relayTick({ state: 'seen' }, 'done')).toBe('done')
+  })
+})
+
+describe('node outputs', () => {
+  it('lists the result, collected assets, then edited code without relay files', () => {
+    const outputs = nodeOutputs({
+      resultPath: '/repo/.dudu-relay/r1/1-구현.md',
+      assets: [
+        {
+          id: 'a1',
+          kind: 'image',
+          location: '/repo/shot.png',
+          firstSeenAt: 1,
+          lastSeenAt: 1,
+          source: {
+            terminalTitle: null,
+            worktreeId: 'w',
+            worktreePath: '/repo',
+            branch: 'dev',
+            tabId: 't',
+            leafId: 'l'
+          }
+        }
+      ],
+      activity: [
+        {
+          paneKey: 'p',
+          subagent: null,
+          repo: '/repo',
+          repoName: 'app',
+          branch: 'dev',
+          files: [
+            { path: '/repo/src/Toggle.tsx', at: 2 },
+            { path: '/repo/.dudu-relay/r1/next.json', at: 3 },
+            { path: '/repo/shot.png', at: 4 }
+          ],
+          lastAt: 4
+        }
+      ],
+      paneKey: 'p'
+    })
+    expect(outputs.map((o) => [o.kind, o.name])).toEqual([
+      ['markdown', '1-구현.md'],
+      ['image', 'shot.png'],
+      ['code', 'Toggle.tsx']
     ])
-    expect(nodes.at(-1)).toMatchObject({ id: 'tool:github', kind: 'tool', live: true })
-    expect(edges).toContainEqual(['b', 'tool:github'])
-    expect(edges).not.toContainEqual(['c', 'tool:github'])
   })
 })

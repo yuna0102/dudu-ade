@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import type { TerminalAgentModel } from '../../../../shared/dudu-ade-terminal-models'
 import { providerOf } from './AgentControls'
 import { ModelBadge } from './BoardAgentBadges'
+import { afterMenuCloses } from './after-menu'
 import { sendToCard } from './board-link-send'
 import type { BoardTerminal } from './board-terminal-listing'
 import { useDuduAdeStore } from './dudu-ade-store'
@@ -97,12 +98,20 @@ export function ModelChip({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => useDuduAdeStore.getState().setHandoffFrom(terminal.key)}>
+        <DropdownMenuItem
+          onSelect={() =>
+            afterMenuCloses(() => useDuduAdeStore.getState().setHandoffFrom(terminal.key))
+          }
+        >
           <Forward />
           다른 AI 에게 넘기기
           <span className="ml-auto text-2xs text-muted-foreground">새 창 또는 기존 창</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => useDuduAdeStore.getState().setRelayFrom(terminal.key)}>
+        <DropdownMenuItem
+          onSelect={() =>
+            afterMenuCloses(() => useDuduAdeStore.getState().setRelayFrom(terminal.key))
+          }
+        >
           <Workflow />
           릴레이 시작
           <span className="ml-auto text-2xs text-muted-foreground">설계부터 승인까지 차례로</span>

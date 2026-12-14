@@ -13,6 +13,10 @@ export function classifyToolUse(
   input: unknown
 ): Omit<AgentToolUse, 'paneKey' | 'at'> | null {
   const action = name.split('__').at(-1) ?? name
+  if (name === 'Skill') {
+    const skill = (input as { skill?: unknown } | null)?.skill
+    return typeof skill === 'string' && skill ? { tool: 'skill', detail: skill.slice(0, 60) } : null
+  }
   if (name === 'Bash') {
     const command = (input as { command?: unknown } | null)?.command
     if (typeof command === 'string' && GH_COMMAND.test(command)) {

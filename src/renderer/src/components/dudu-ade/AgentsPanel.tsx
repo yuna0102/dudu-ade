@@ -1,3 +1,6 @@
+import { InstructionScorePanel } from './InstructionScorePanel'
+import { scoreTone, type InstructionScore } from './instruction-score'
+import { useInstructionScores } from './use-instruction-scores'
 import { useCallback, useEffect, useState } from 'react'
 import { Check, Pencil, Plus, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -43,7 +46,7 @@ function Dashboard(): React.JSX.Element {
   }, [])
   const windows = Object.values(models).filter((entry) => entry.model)
   return (
-    <div className="h-full overflow-auto p-6">
+    <div className="h-full overflow-auto scrollbar-sleek p-6">
       <div className="mx-auto flex max-w-4xl flex-col gap-6">
         <section>
           <div className="mb-2 flex items-center justify-between">
@@ -117,6 +120,7 @@ function FileBrowser({
   // load is a fresh arrow each render; list once per mount.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(refresh, [])
+  const { scores, refresh: rescore } = useInstructionScores(grouped ? files : [])
   const [query, setQuery] = useState('')
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const matches = (file: AgentInstructionFile): boolean => {
@@ -131,7 +135,7 @@ function FileBrowser({
     : []
   return (
     <div className="flex h-full min-h-0">
-      <div className="w-80 shrink-0 overflow-auto border-r border-border p-2">
+      <div className="w-80 shrink-0 overflow-auto scrollbar-sleek border-r border-border p-2">
         {grouped ? (
           <SearchBox value={query} onChange={setQuery} placeholder="지침 이름이나 경로로 검색" />
         ) : null}
@@ -154,12 +158,34 @@ function FileBrowser({
                   title={file.description ?? file.path}
                   onClick={() => setSelected(file)}
                   className={cn(
-                    'block w-full truncate rounded-md px-2 py-1 text-left text-xs',
+                    'flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs',
                     selected?.path === file.path ? 'bg-accent' : 'hover:bg-accent/50',
                     file.exists === false && 'text-muted-foreground italic'
                   )}
                 >
-                  {file.label}
+                  <span className="min-w-0 flex-1 truncate">{file.label}</span>
+                  {file.mtime ? (
+                    <span
+                      className="shrink-0 text-2xs text-muted-foreground"
+                      title={`최근 수정 ${new Date(file.mtime).toLocaleString('ko-KR')}`}
+                    >
+                      {new Date(file.mtime).toLocaleDateString('ko-KR', {
+                        month: 'numeric',
+                        day: 'numeric'
+                      })}
+                    </span>
+                  ) : null}
+                  {scores.get(file.path) ? (
+                    <span
+                      className={cn(
+                        'shrink-0 rounded-full px-1.5 text-2xs font-semibold',
+                        scoreTone(scores.get(file.path)!.score)
+                      )}
+                      title="지침 점수(크기, 반복, 정리 상태). 열어서 새로고침을 누르면 이유가 보입니다"
+                    >
+                      {scores.get(file.path)!.score}
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </div>
@@ -178,7 +204,13 @@ function FileBrowser({
       </div>
       <div className="min-w-0 flex-1">
         {selected ? (
-          <InstructionEditor key={selected.path} file={selected} onSaved={refresh} />
+          <InstructionEditor
+            key={selected.path}
+            file={selected}
+            onSaved={refresh}
+            score={grouped ? scores.get(selected.path) : undefined}
+            onRescore={grouped ? () => void rescore(selected.path) : undefined}
+          />
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
             {AGENTS_COPY.pick}
@@ -194,10 +226,14 @@ type Notice = 'saved' | 'conflict' | 'missing' | 'denied' | null
 /** Rendered view; the pencil switches to a text editor that saves only when the file is unchanged on disk. */
 function InstructionEditor({
   file,
-  onSaved
+  onSaved,
+  score,
+  onRescore
 }: {
   file: AgentInstructionFile
   onSaved: () => void
+  score?: InstructionScore
+  onRescore?: () => void
 }): React.JSX.Element {
   const [content, setContent] = useState<string | null>(null)
   const [mtime, setMtime] = useState<number | null>(null)
@@ -275,6 +311,7 @@ function InstructionEditor({
               onClick={() => {
                 setNotice(null)
                 void read()
+                onRescore?.()
               }}
             >
               <RefreshCw />
@@ -295,7 +332,10 @@ function InstructionEditor({
           </>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">
+      {score && !editing ? (
+        <InstructionScorePanel result={score} updatedAt={mtime ?? undefined} />
+      ) : null}
+      <div className="min-h-0 flex-1 overflow-auto scrollbar-sleek">
         {editing ? (
           <textarea
             value={draft}

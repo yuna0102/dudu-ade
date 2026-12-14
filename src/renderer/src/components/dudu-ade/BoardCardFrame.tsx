@@ -158,7 +158,8 @@ export function BoardCardFrame({
             />
           </>
         )}
-        {onStartLink && !collapsed ? (
+        {/* Zoomed far out the link dot would look bigger than the card's content; zoom in to draw links. */}
+        {onStartLink && !collapsed && zoom >= 0.35 ? (
           <button
             type="button"
             className="absolute top-1/2 z-30 cursor-crosshair rounded-full border-2 border-background bg-[#6E48E5] opacity-60 hover:opacity-100"

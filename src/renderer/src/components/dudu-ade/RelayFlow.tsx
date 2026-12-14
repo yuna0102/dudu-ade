@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, GitFork, Pause, RotateCcw } from 'lucide-react'
+import { GitFork, RotateCcw } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { paneKeyOf } from './board-agent-labels'
+import { isLinkApplied } from './board-link-send'
 import type { BoardTerminal } from './board-terminal-listing'
 import { useDuduAdeStore } from './dudu-ade-store'
+import type { CodeApp, NodeOutput } from './node-outputs'
+import { openOutput } from './node-outputs'
 import type { BoardRelay } from './relay'
-import { addLink, moveNode, removeLink, resetFlowLayout } from './relay-edit'
+import { addEdge, moveNode, resetFlowLayout, setToolFrom } from './relay-edit'
 import {
   liveSubagents,
   NODE_H,
@@ -17,110 +19,101 @@ import {
   type FlowNode,
   type ToolInput
 } from './relay-flow-layout'
-import { iconOf } from './relay-icons'
+import { relayRelations } from './relay-process'
 import { agoText, TOOL_LIVE_MS, TOOL_META, TOOL_ORDER } from './outside-tools'
+import { LiveDot, RelayNodeCard, type NodeCardView } from './RelayNodeCard'
 import { usePrState, useToolUses } from './use-outside-tools'
-
-/** Agent colors: Claude warm, Gemini blue, Codex green, so the same model reads the same across the flow. */
-const TONE: Record<string, string> = {
-  claude: 'border-orange-400/70 text-orange-300',
-  antigravity: 'border-sky-400/70 text-sky-300',
-  codex: 'border-emerald-400/70 text-emerald-300'
-}
-
-/** Working mark: a small dot with a soft pulse, quieter than a spinner next to the link dot. */
-function LiveDot(): React.JSX.Element {
-  return (
-    <span className="relative flex size-2 shrink-0">
-      <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-50" />
-      <span className="relative inline-flex size-2 rounded-full bg-primary" />
-    </span>
-  )
-}
 
 type Drag = { id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
 type Wire = { from: string; x: number; y: number }
+type Views = Map<string, NodeCardView & { terminal?: BoardTerminal; paneKey?: string }>
 
 /**
- * The relay drawn like a workflow. Drag a node to move it, drag its right dot onto another node to link them,
- * click a line to remove it, click a node to see its progress and edit it. Live sub-agents hang under their node.
+ * The process drawn like a workflow. Drag a node to move it, drag its right dot onto another node to link them,
+ * click a line's label to edit the relation, click a node for its popover. Live sub-agents hang under their node.
  */
 export function RelayFlow({
   relay,
-  terminals,
+  views,
+  codeApp,
   selected,
   onSelect
 }: {
   relay: BoardRelay
-  terminals: BoardTerminal[]
+  views: Views
+  codeApp: CodeApp
   selected: string | null
   onSelect: (id: string | null) => void
 }): React.JSX.Element {
   const activity = useDuduAdeStore((s) => s.agentActivity)
+  const links = useDuduAdeStore((s) => s.board.links)
+  const names = useDuduAdeStore((s) => s.board.names)
+  const focusCard = useDuduAdeStore((s) => s.focusCard)
   const [now, setNow] = useState(() => Date.now())
   // Sub-agent nodes appear and go away on their own, so the clock moves while the flow is shown.
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 5_000)
     return () => clearInterval(timer)
   }, [])
-  const paneOf = (tabId?: string): string | undefined => {
-    const terminal = terminals.find((t) => tabId && t.tabId === tabId)
-    return terminal ? paneKeyOf(terminal) : undefined
-  }
   const uses = useToolUses()
   const pr = usePrState(relay.worktreePath)
-  // Which flow node each window is, so a tool call can be drawn from the node that made it.
   const nodeOfPane = new Map<string, string>()
-  for (const [id, tabId] of [
-    ['conductor', relay.conductorTab] as const,
-    ...relay.steps.map((step) => [step.id, step.tabId] as const)
-  ]) {
-    const pane = paneOf(tabId)
-    if (pane) {
-      nodeOfPane.set(pane, id)
+  for (const [id, view] of views) {
+    if (view.paneKey) {
+      nodeOfPane.set(view.paneKey, id)
     }
   }
   const tools: ToolInput[] = TOOL_ORDER.flatMap((tool) => {
     const mine = uses
       .filter((use) => use.tool === tool && nodeOfPane.has(use.paneKey))
       .toSorted((a, b) => b.at - a.at)
-    if (mine.length === 0 && !(tool === 'github' && pr.pr)) {
+    const pinned = relay.pinnedTools?.includes(tool)
+    if (mine.length === 0 && !pinned && !(tool === 'github' && pr.pr)) {
       return []
+    }
+    const from = new Set(mine.map((use) => nodeOfPane.get(use.paneKey) ?? ''))
+    if (relay.toolFrom?.[tool]) {
+      from.add(relay.toolFrom[tool])
     }
     return [
       {
         tool,
         title: TOOL_META[tool].label,
-        sub: tool === 'github' ? pr.label : `${mine[0].detail}, ${agoText(mine[0].at, now)}`,
+        sub:
+          tool === 'github'
+            ? pr.label
+            : mine[0]
+              ? `${mine[0].detail}, ${agoText(mine[0].at, now)}`
+              : '아직 사용 기록 없음',
         live: !!mine[0] && now - mine[0].at < TOOL_LIVE_MS,
-        from: [...new Set(mine.map((use) => nodeOfPane.get(use.paneKey) ?? ''))]
+        from: [...from].filter(Boolean)
       }
     ]
   })
+  const relations = relayRelations(relay, links)
   const { nodes, subs, edges } = relayFlowNodes(
     relay,
-    (node) =>
-      node.kind === 'step' || node.kind === 'conductor'
-        ? liveSubagents(activity, paneOf(node.tabId), now)
-        : [],
+    relations.map((r): [string, string] => [r.from, r.to]),
+    (node) => liveSubagents(activity, views.get(node.id)?.paneKey, now),
     tools
   )
   const box = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [wire, setWire] = useState<Wire | null>(null)
-  const pos = (node: FlowNode): { x: number; y: number } =>
-    drag?.id === node.id ? { x: drag.x, y: drag.y } : { x: node.x, y: node.y }
-  const byId = new Map(nodes.map((node) => [node.id, { ...node, ...pos(node) }]))
+  const pos = (n: FlowNode): { x: number; y: number } =>
+    drag?.id === n.id ? { x: drag.x, y: drag.y } : { x: n.x, y: n.y }
+  const byId = new Map(nodes.map((n) => [n.id, { ...n, ...pos(n) }]))
   const local = (event: React.PointerEvent): { x: number; y: number } => {
     const rect = box.current?.getBoundingClientRect()
     return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) }
   }
   const nodeAt = (x: number, y: number): FlowNode | undefined =>
     [...byId.values()].find((n) => x >= n.x && x <= n.x + NODE_W && y >= n.y && y <= n.y + NODE_H)
+  const all = [...byId.values()]
   const width =
-    Math.max(...[...byId.values()].map((n) => n.x + NODE_W), ...subs.map((s) => s.x + SUB_W)) + PAD
+    Math.max(320, ...all.map((n) => n.x + NODE_W), ...subs.map((s) => s.x + SUB_W)) + PAD
   const height =
-    Math.max(...[...byId.values()].map((n) => n.y + NODE_H), ...subs.map((s) => s.y + SUB_H)) + PAD
+    Math.max(120, ...all.map((n) => n.y + NODE_H + 12), ...subs.map((s) => s.y + SUB_H)) + PAD
 
   const onMove = (event: React.PointerEvent): void => {
     const at = local(event)
@@ -148,21 +141,32 @@ export function RelayFlow({
     } else if (wire) {
       const at = local(event)
       const target = nodeAt(at.x, at.y)
-      if (target && target.id !== wire.from) {
-        addLink(wire.from, target.id)
+      if (target?.tool) {
+        setToolFrom(target.tool, wire.from)
+      } else if (target && target.id !== wire.from) {
+        addEdge(wire.from, target.id)
+        onSelect(`edge:${wire.from}>${target.id}`)
       }
       setWire(null)
     }
   }
+  const curve = (a: { x: number; y: number }, b: { x: number; y: number }): string => {
+    const x1 = a.x + NODE_W
+    const y1 = a.y + NODE_H / 2
+    const x2 = b.x
+    const y2 = b.y + NODE_H / 2
+    const mid = (x1 + x2) / 2
+    return `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`
+  }
 
   return (
-    <div className="relative max-h-[360px] overflow-auto scrollbar-sleek rounded-lg border border-border bg-[radial-gradient(circle,rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:16px_16px]">
-      {(relay.layout || relay.links) && (
+    <div className="relative max-h-[420px] overflow-auto scrollbar-sleek rounded-lg border border-border bg-[radial-gradient(circle,rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:16px_16px]">
+      {relay.layout && (
         <button
           type="button"
           onClick={resetFlowLayout}
           className="sticky top-1 left-1 z-10 flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-muted"
-          title="옮긴 위치와 바꾼 연결선을 처음대로 돌립니다"
+          title="옮긴 위치를 처음대로 돌립니다"
         >
           <RotateCcw className="size-3" />
           배치 처음대로
@@ -186,33 +190,27 @@ export function RelayFlow({
             if (!from || !to) {
               return null
             }
-            const x1 = from.x + NODE_W
-            const y1 = from.y + NODE_H / 2
-            const x2 = to.x
-            const y2 = to.y + NODE_H / 2
-            const mid = (x1 + x2) / 2
-            const d = `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`
+            const d = curve(from, to)
             const live =
-              to.state === 'running' || to.state === 'seen' || (to.kind === 'tool' && !!to.live)
+              to.node?.state === 'running' || to.node?.state === 'seen' || (!!to.tool && !!to.live)
             return (
               <g
                 key={`${a}>${b}`}
-                className="group cursor-pointer"
-                onClick={() => removeLink(a, b)}
+                className="cursor-pointer"
+                onClick={() => !to.tool && onSelect(`edge:${a}>${b}`)}
               >
-                <title>눌러서 연결선 지우기</title>
                 <path d={d} fill="none" stroke="transparent" strokeWidth={12} />
                 <path
                   d={d}
                   fill="none"
                   strokeWidth={1.5}
-                  strokeDasharray={to.state === 'waiting' ? '4 4' : live ? '6 4' : undefined}
+                  strokeDasharray={to.node?.state === 'waiting' ? '4 4' : live ? '6 4' : undefined}
                   className={cn(
-                    'stroke-muted-foreground/50 group-hover:stroke-destructive',
+                    'stroke-muted-foreground/50',
                     live && 'animate-pulse stroke-primary'
                   )}
                 />
-                {to.kind === 'tool' && to.live && (
+                {to.tool && to.live && (
                   <circle r={3} className="fill-primary">
                     <animateMotion dur="1.4s" repeatCount="indefinite" path={d} />
                   </circle>
@@ -240,75 +238,81 @@ export function RelayFlow({
             />
           )}
         </svg>
-        {[...byId.values()].map((node) => {
-          const Icon =
-            node.tool && !relay.icons?.[node.id]
-              ? TOOL_META[node.tool].icon
-              : iconOf(node.icon, 'bot')
+        {relations.map((r) => {
+          const from = byId.get(r.from)
+          const to = byId.get(r.to)
+          if (!from || !to) {
+            return null
+          }
+          const key = `edge:${r.from}>${r.to}`
+          const pending = !!r.link && !isLinkApplied(r.link, names)
           return (
-            <div
-              key={node.id}
-              role="button"
-              tabIndex={0}
-              onPointerDown={(event) => {
-                const at = local(event)
-                setDrag({
-                  id: node.id,
-                  dx: at.x - node.x,
-                  dy: at.y - node.y,
-                  x: node.x,
-                  y: node.y,
-                  moved: false
-                })
+            <button
+              key={key}
+              type="button"
+              data-relay-anchor={key}
+              onClick={() => onSelect(selected === key ? null : key)}
+              title={`${r.rule}\n눌러서 연결 관계 수정`}
+              style={{
+                left: (from.x + NODE_W + to.x) / 2,
+                top: (from.y + to.y) / 2 + NODE_H / 2
               }}
-              onKeyDown={(event) => event.key === 'Enter' && onSelect(node.id)}
-              title={`${node.sub}\n누르면 진행 상황과 편집, 끌면 위치 이동`}
-              style={{ left: node.x, top: node.y, width: NODE_W, height: NODE_H }}
               className={cn(
-                'absolute flex cursor-grab items-center gap-2 rounded-xl border-2 bg-background px-2 text-left shadow-sm select-none active:cursor-grabbing',
-                node.tool
-                  ? TOOL_META[node.tool].tone
-                  : node.agent
-                    ? TONE[node.agent]
-                    : node.kind === 'done'
-                      ? 'border-primary text-primary'
-                      : 'border-border text-foreground',
-                node.kind === 'proposal' && 'border-dashed',
-                selected === node.id && 'ring-2 ring-primary'
+                'absolute z-[1] -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background px-2 py-px text-[10px] whitespace-nowrap',
+                selected === key
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : pending
+                    ? 'border-dashed border-amber-500/70 text-amber-300'
+                    : 'border-primary/40 text-primary'
               )}
             >
-              <Icon className="size-5 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-semibold text-foreground">
-                  {node.title}
-                </span>
-                <span className="block truncate text-2xs">{node.sub}</span>
-              </span>
-              {node.state && (
-                <span
-                  className="absolute -top-2 right-3 flex size-4 items-center justify-center rounded-full border border-border bg-background"
-                  title={
-                    node.state === 'done'
-                      ? '끝남'
-                      : node.state === 'waiting'
-                        ? '확인 대기'
-                        : '진행 중'
-                  }
-                >
-                  {node.state === 'done' && <Check className="size-2.5 text-primary" />}
-                  {node.state === 'waiting' && <Pause className="size-2.5 text-muted-foreground" />}
-                  {(node.state === 'running' || node.state === 'seen') && <LiveDot />}
-                </span>
+              {r.twoWay ? '⇄ ' : ''}
+              {r.label}
+            </button>
+          )
+        })}
+        {all.map((n) => {
+          const view = n.node ? views.get(n.id) : undefined
+          const ToolIcon = n.tool ? TOOL_META[n.tool].icon : null
+          return (
+            <div
+              key={n.id}
+              role="button"
+              tabIndex={0}
+              data-relay-anchor={n.id}
+              onPointerDown={(event) => {
+                const at = local(event)
+                setDrag({ id: n.id, dx: at.x - n.x, dy: at.y - n.y, x: n.x, y: n.y, moved: false })
+              }}
+              onKeyDown={(event) => event.key === 'Enter' && onSelect(n.id)}
+              style={{ left: n.x, top: n.y, width: NODE_W, height: NODE_H }}
+              className={cn(
+                'absolute flex cursor-grab items-center gap-2 rounded-xl border-2 bg-background pr-7 pl-2 text-left shadow-sm select-none active:cursor-grabbing',
+                n.tool ? TOOL_META[n.tool].tone : view?.tone,
+                n.node && !n.node.cardKey && 'border-dashed',
+                selected === n.id && 'ring-2 ring-primary'
               )}
-              {node.kind !== 'done' && (
-                <span
-                  onPointerDown={(event) => {
-                    event.stopPropagation()
-                    setWire({ from: node.id, ...local(event) })
-                  }}
-                  title="끌어서 다른 노드에 놓으면 연결선이 생깁니다"
-                  className="absolute top-1/2 -right-[7px] size-3 -translate-y-1/2 cursor-crosshair rounded-full border-2 border-current bg-background"
+            >
+              {view ? (
+                <RelayNodeCard
+                  view={view}
+                  onJump={view.node.cardKey ? () => focusCard(view.node.cardKey!) : undefined}
+                  onOutput={(output: NodeOutput) => void openOutput(output, codeApp)}
+                  onMoreOutputs={() => onSelect(`outs:${n.id}`)}
+                  onPort={(event) => setWire({ from: n.id, ...local(event) })}
                 />
+              ) : (
+                ToolIcon && (
+                  <>
+                    <ToolIcon className="size-5 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-semibold text-foreground">
+                        {n.title}
+                      </span>
+                      <span className="block truncate text-2xs">{n.sub}</span>
+                    </span>
+                  </>
+                )
               )}
             </div>
           )
@@ -317,6 +321,7 @@ export function RelayFlow({
           <button
             key={sub.id}
             type="button"
+            data-relay-anchor={sub.id}
             onClick={() => onSelect(selected === sub.id ? null : sub.id)}
             title={sub.activity.subagent?.description}
             style={{ left: sub.x, top: sub.y, width: SUB_W, height: SUB_H }}

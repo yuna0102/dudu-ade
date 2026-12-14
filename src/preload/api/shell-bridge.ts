@@ -4,6 +4,7 @@ import type {
   AgentActivity,
   AgentToolUse,
   CodeFileRead,
+  GitBranchInfo,
   GitGraph
 } from '../../shared/dudu-ade-code-board'
 import type { RepoIconPickResult } from '../../shared/repo-icon-pick-failure-copy'
@@ -185,6 +186,9 @@ export const shellApi = {
     ipcRenderer.invoke('duduAde:readCodeFile', path),
 
   duduAdeAgentToolUses: (): Promise<AgentToolUse[]> => ipcRenderer.invoke('duduAde:agentToolUses'),
+
+  duduAdeGitBranches: (repo: string): Promise<GitBranchInfo[]> =>
+    ipcRenderer.invoke('duduAde:gitBranches', repo),
 
   duduAdeExcludeRelayDir: (repo: string): Promise<boolean> =>
     ipcRenderer.invoke('duduAde:excludeRelayDir', repo),

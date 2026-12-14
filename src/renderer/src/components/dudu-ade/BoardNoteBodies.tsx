@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Plus, Trash2 } from 'lucide-react'
+import { AppWindow, ArrowLeft, ArrowRight, ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
 import { cn } from '@/lib/utils'
 import { newBoardId, type BoardNoteItem } from './board-layout-state'
 import { figmaEmbedUrl } from './figma-embed'
+import { needsAppBrowser, openInAppBrowser, openInChrome } from './web-tile-open'
 
 const KANBAN_COLUMNS = ['할 일', '진행 중', '완료']
 
@@ -222,7 +223,42 @@ export function WebTile({
           onUrl(normalized(draft.trim()))
         }
       />
-      {url ? (
+      {url && (
+        <div className="flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-0.5 text-2xs text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate">
+            {needsAppBrowser(url)
+              ? '로그인이 필요한 사이트라 카드 안에서는 열리지 않습니다'
+              : '로그인이 안 되면 앱 브라우저로 여세요'}
+          </span>
+          <button
+            type="button"
+            onClick={() => !openInAppBrowser(url) && openInChrome(url)}
+            className="flex shrink-0 items-center gap-0.5 rounded px-1 hover:bg-muted hover:text-foreground"
+            title="Orca 내장 브라우저 탭에서 엽니다. 로그인이 유지됩니다"
+          >
+            <AppWindow className="size-3" />앱 브라우저로
+          </button>
+          <button
+            type="button"
+            onClick={() => openInChrome(url)}
+            className="flex shrink-0 items-center gap-0.5 rounded px-1 hover:bg-muted hover:text-foreground"
+            title="기본 브라우저(Chrome 등)에서 엽니다"
+          >
+            <ExternalLink className="size-3" />
+            Chrome
+          </button>
+        </div>
+      )}
+      {url && needsAppBrowser(url) ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-xs text-muted-foreground">
+          <span>
+            Google, Notion 같은 로그인 사이트는 보안 정책 때문에 카드 안에서 로그인할 수 없습니다.
+          </span>
+          <Button size="xs" onClick={() => !openInAppBrowser(url) && openInChrome(url)}>
+            <AppWindow />앱 브라우저로 열기
+          </Button>
+        </div>
+      ) : url ? (
         <iframe
           key={`${url}#${reloadKey}`}
           title={url}

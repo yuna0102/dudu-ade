@@ -1,5 +1,5 @@
 import type { BoardTerminal } from './board-terminal-listing'
-import type { BoardRelay } from './relay'
+import { headOf, validRelay, type BoardRelay } from './relay'
 import type { BoardTerminalMeta } from './use-board-terminals'
 
 export type DecisionItem = {
@@ -47,13 +47,15 @@ export function decisionItems(
       })
     }
   }
-  const conductor = relay && terminals.find((t) => t.tabId === relay.conductorTab)
-  if (relay?.proposal && conductor) {
+  const valid = validRelay(relay)
+  const headKey = valid && headOf(valid)?.cardKey
+  if (valid?.proposal && headKey && terminals.some((t) => t.key === headKey)) {
+    const role = (id: string): string => valid.nodes.find((n) => n.id === id)?.role ?? id
     items.push({
-      key: `relay:${relay.id}:proposal`,
-      cardKey: conductor.key,
+      key: `relay:${valid.id}:proposal`,
+      cardKey: headKey,
       level: 'high',
-      reason: `릴레이 다음 담당 확인: ${relay.proposal.map((ask) => ask.role).join(', ')}`
+      reason: `릴레이 다음 할 일 확인: ${valid.proposal.map((ask) => role(ask.node)).join(', ')}`
     })
   }
   return items.toSorted((a, b) => RANK[a.level] - RANK[b.level])
