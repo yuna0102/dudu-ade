@@ -555,7 +555,7 @@ export function InfiniteBoard(): React.JSX.Element {
 
             <HandoffDialog terminals={terminals} />
             <RelayDialog terminals={terminals} />
-            <RelayBar terminals={terminals} meta={meta} />
+            <RelayBar terminals={terminals} meta={meta} applyLink={applyLink} />
             <NewFeatureGuide />
             {boardView === 'graph' ? (
               <BoardGraphLayer

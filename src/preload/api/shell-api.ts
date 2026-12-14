@@ -4,6 +4,7 @@ import type {
   AgentActivity,
   AgentToolUse,
   CodeFileRead,
+  GitBranchInfo,
   GitGraph
 } from '../../shared/dudu-ade-code-board'
 import type { RepoIconPickResult } from '../../shared/repo-icon-pick-failure-copy'
@@ -119,6 +120,7 @@ export type ShellApi = {
   /** Read-only text of a code file inside an open project, the results folder, or one the user picked. */
   duduAdeReadCodeFile?: (path: string) => Promise<CodeFileRead>
   duduAdeAgentToolUses?: () => Promise<AgentToolUse[]>
+  duduAdeGitBranches?: (repo: string) => Promise<GitBranchInfo[]>
   duduAdeExcludeRelayDir?: (repo: string) => Promise<boolean>
   duduAdeSharedInstructions?: (repo: string) => Promise<SharedInstructionStatus | null>
   duduAdeLinkSharedInstructions?: (repo: string) => Promise<SharedInstructionStatus | null>

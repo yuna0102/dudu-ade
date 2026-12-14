@@ -1,3 +1,4 @@
+import { registerGitBranchesHandler } from './git-branches'
 import { registerAgentToolUsesHandler } from './agent-tools'
 import { registerRelayFileHandlers } from './relay-files'
 import { registerAgentInstructionHandlers } from './agent-instructions'
@@ -218,6 +219,7 @@ export function registerDuduAdeHandlers(getProjectRoots: () => string[] = () => 
   registerSkillSummaryHandler()
   registerAgentActivityHandler(readClaudePanes)
   registerAgentToolUsesHandler(readClaudePanes)
+  registerGitBranchesHandler()
   registerGitGraphHandler()
   registerCodeFileHandlers(getProjectRoots)
   registerRelayFileHandlers()

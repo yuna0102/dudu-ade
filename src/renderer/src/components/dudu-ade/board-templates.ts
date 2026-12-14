@@ -98,12 +98,11 @@ function withTeamCards(kind: BoardKind, base: TemplatePlan): TemplatePlan {
   const at = (y: number, h: number): BoardCardGeometry => ({ x: x + 20, y: y + 50, w: 480, h })
   return {
     ...base,
-    areas: [...base.areas, { name: '협업 현황', x, y: 0, w: 520, h: 1460 }],
+    areas: [...base.areas, { name: '협업 현황', x, y: 0, w: 520, h: 940 }],
     pieces: [
       ...base.pieces,
       { area, note: { kind: 'decisions', items: [] }, at: at(0, 380) },
-      { area, note: { kind: 'tools', items: [] }, at: at(440, 460) },
-      { area, note: { kind: 'shared', items: [] }, at: at(960, 420) }
+      { area, note: { kind: 'shared', items: [] }, at: at(440, 420) }
     ]
   }
 }

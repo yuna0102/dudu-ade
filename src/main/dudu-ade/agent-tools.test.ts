@@ -18,6 +18,10 @@ describe('agent tool uses', () => {
     expect(classifyToolUse('mcp__claude-in-chrome__navigate', {})?.tool).toBe('chrome')
     expect(classifyToolUse('mcp__claude_ai_Linear__save_issue', {})?.tool).toBe('linear')
     expect(classifyToolUse('Read', { file_path: '/a' })).toBeNull()
+    expect(classifyToolUse('Skill', { skill: 'dudu-writing' })).toEqual({
+      tool: 'skill',
+      detail: 'dudu-writing'
+    })
   })
 
   it('reads only recent tool calls from log lines', async () => {

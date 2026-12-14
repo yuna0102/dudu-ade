@@ -22,9 +22,13 @@ describe('decisionItems', () => {
       ]),
       {
         id: 'r',
-        conductorTab: 't-e',
-        proposal: [{ member: 'opus', role: '구현', ask: 'x' }]
-      } as BoardRelay
+        nodes: [
+          { id: 'h', role: '지휘', cardKey: 'e', member: 'fable', conductor: true },
+          { id: 'n1', role: '구현', member: 'opus' }
+        ],
+        edges: [],
+        proposal: [{ node: 'n1', ask: 'x' }]
+      } as unknown as BoardRelay
     )
     expect(items.map((item) => [item.cardKey, item.level])).toEqual([
       ['c', 'high'],

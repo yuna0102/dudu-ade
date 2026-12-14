@@ -2,46 +2,53 @@ import { useEffect, useRef } from 'react'
 import type { TerminalTabActivityStatus } from '@/components/tab-bar/terminal-tab-activity-status'
 import type { BoardTerminal } from './board-terminal-listing'
 import { useDuduAdeStore } from './dudu-ade-store'
-import { relayTick, runningSteps } from './relay'
-import { markStep, readNext } from './relay-actions'
+import { relayTick, runningNodes, validRelay } from './relay'
+import { bindPending, markNode, readNext } from './relay-actions'
 import type { BoardTerminalMeta } from './use-board-terminals'
 
 const POLL_MS = 3_000
 
-/** Moves the relay along: marks workers done from their window status and picks up the conductor's next.json. */
+/**
+ * Moves the relay along: binds windows opened for nodes once they appear, marks running nodes done from their
+ * window status, and picks up the head's next.json whether the user pressed run or talked to the head directly.
+ */
 export function useRelayWatch(
   terminals: BoardTerminal[],
   meta: Map<string, BoardTerminalMeta>
 ): void {
-  const relay = useDuduAdeStore((s) => s.board.relay)
+  const relay = validRelay(useDuduAdeStore((s) => s.board.relay))
   const live = useRef(terminals)
   live.current = terminals
-  // One string of running steps and their statuses, so the effect runs only when one of them changes.
-  const watched = (relay?.steps ?? [])
-    .map((step, index) => {
-      if (step.state !== 'running' && step.state !== 'seen') {
-        return ''
-      }
-      const key = terminals.find((t) => t.tabId === step.tabId)?.key
-      return `${index}:${step.state}:${key ? (meta.get(key)?.status ?? '') : ''}`
-    })
-    .filter(Boolean)
-    .join('|')
 
+  const pending = (relay?.nodes ?? []).some((n) => n.pendingTab)
+  const tabs = terminals.map((t) => t.tabId).join('|')
+  useEffect(() => {
+    if (pending) {
+      bindPending(live.current)
+    }
+  }, [pending, tabs])
+
+  // One string of running nodes and their statuses, so the effect runs only when one of them changes.
+  const watched = (relay?.nodes ?? [])
+    .filter((n) => n.state === 'running' || n.state === 'seen')
+    // Skip nodes whose window status is not known yet (no terminal, or meta not loaded after a restart).
+    .filter((n) => !!n.cardKey && meta.has(n.cardKey))
+    .map((n) => `${n.id}:${n.state}:${meta.get(n.cardKey!)?.status ?? ''}`)
+    .join('|')
   useEffect(() => {
     for (const entry of watched ? watched.split('|') : []) {
-      const [index, state, status] = entry.split(':')
+      const [id, state, status] = entry.split(':')
       const tick = relayTick(
         { state: state as 'running' | 'seen' },
         (status || undefined) as TerminalTabActivityStatus | undefined
       )
       if (tick) {
-        markStep(Number(index), tick, live.current)
+        markNode(id, tick, live.current)
       }
     }
   }, [watched])
 
-  const polling = !!relay && runningSteps(relay).length === 0 && !relay.proposal && !relay.done
+  const polling = !!relay && runningNodes(relay).length === 0 && !relay.proposal
   useEffect(() => {
     if (!polling) {
       return

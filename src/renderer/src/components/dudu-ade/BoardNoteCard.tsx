@@ -18,28 +18,25 @@ import {
   Image as ImageIcon
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { cn } from '@/lib/utils'
-import type { GitStatusResult } from '../../../../shared/git-status-types'
 import type { BoardCardGeometry, BoardNote } from './board-layout-state'
 import { BoardCardFrame } from './BoardCardFrame'
 import { Checklist, Kanban, WebTile } from './BoardNoteBodies'
 import { BoardArtifactBody } from './BoardArtifactBody'
 import { CodeFileBody } from './CodeFileBody'
-import { useWorktreeChoices, WorktreeOptions } from './worktree-choices'
 import { GitGraphBody } from './GitGraphBody'
 import { SharedInstructionsBody } from './SharedInstructionsBody'
 import { DecisionsBody } from './DecisionsBody'
 import { ToolsBody } from './ToolsBody'
 import { ImageBody } from './ImageBody'
+import { GitStatusBody } from './GitStatusBody'
+import { EditableCardTitle } from './EditableCardTitle'
 import { BoardMarkdownBody } from './BoardMarkdownBody'
 import type { BoardCardChange } from './use-board-card-drag'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore } from './dudu-ade-store'
 
 const STICKY_COLORS = ['#FFF4B8', '#FFD9E1', '#D7F5E3', '#DCE8FF', '#EDE3FF']
-const GIT_REFRESH_MS = 15_000
 
 const KIND_META: Record<BoardNote['kind'], { label: string; icon: typeof StickyNote }> = {
   sticky: { label: '스티커 메모', icon: StickyNote },
@@ -87,85 +84,6 @@ function DraftTextarea({
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => draft !== value && onSave(draft)}
     />
-  )
-}
-
-function GitStatusBody({
-  worktreeId,
-  onWorktree
-}: {
-  worktreeId: string | undefined
-  onWorktree: (worktreeId: string) => void
-}): React.JSX.Element {
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
-  const choices = useWorktreeChoices()
-  const worktree = worktreeId ? findWorktreeById(worktreesByRepo, worktreeId) : undefined
-  const [status, setStatus] = useState<GitStatusResult | null>(null)
-  const [failed, setFailed] = useState(false)
-  const path = worktree?.path
-  useEffect(() => {
-    if (!path) {
-      return
-    }
-    let cancelled = false
-    const load = (): void => {
-      void (window.api.git.status({ worktreePath: path }) as Promise<GitStatusResult>)
-        .then((result) => {
-          if (!cancelled) {
-            setStatus(result)
-            setFailed(false)
-          }
-        })
-        .catch(() => !cancelled && setFailed(true))
-    }
-    load()
-    const interval = setInterval(load, GIT_REFRESH_MS)
-    return () => {
-      cancelled = true
-      clearInterval(interval)
-    }
-  }, [path])
-  return (
-    <div className="flex h-full flex-col gap-2 overflow-auto scrollbar-sleek p-2.5 text-xs">
-      <select
-        className="h-6 rounded border border-border bg-background px-1 text-xs"
-        value={worktreeId ?? ''}
-        onChange={(event) => onWorktree(event.target.value)}
-      >
-        <option value="">워크스페이스 선택</option>
-        <WorktreeOptions choices={choices} value={(choice) => choice.id} />
-      </select>
-      {!worktree ? null : failed ? (
-        <div className="text-muted-foreground">Git 상태를 불러오지 못했습니다</div>
-      ) : !status ? (
-        <div className="h-4 w-24 animate-pulse rounded bg-muted" />
-      ) : (
-        <>
-          <div className="flex items-center gap-1.5 font-mono">
-            <GitBranch className="size-3.5" />
-            <span className="truncate font-medium">{status.branch ?? status.head ?? '-'}</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5 text-2xs text-muted-foreground">
-            <span>{`변경 파일 ${status.statusLength ?? status.entries.length}개`}</span>
-            {status.upstreamStatus?.hasUpstream ? (
-              <span>{`올릴 커밋 ${status.upstreamStatus.ahead}, 받을 커밋 ${status.upstreamStatus.behind}`}</span>
-            ) : (
-              <span>원격 브랜치 없음</span>
-            )}
-          </div>
-          <div className="flex flex-col gap-0.5 font-mono text-2xs">
-            {status.entries.slice(0, 30).map((entry) => (
-              <div key={`${entry.path}:${entry.status}`} className="truncate" title={entry.path}>
-                <span className="text-muted-foreground">
-                  {entry.status.slice(0, 1).toUpperCase()}{' '}
-                </span>
-                {entry.path}
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
   )
 }
 
@@ -250,7 +168,9 @@ export const BoardNoteCard = memo(function BoardNoteCard({
     body = (
       <GitStatusBody
         worktreeId={note.worktreeId}
+        branch={note.branch}
         onWorktree={(worktreeId) => update({ worktreeId })}
+        onBranch={(branch) => update({ branch })}
       />
     )
   }
@@ -266,11 +186,17 @@ export const BoardNoteCard = memo(function BoardNoteCard({
       onStartLink={onStartLink ? (event) => onStartLink(noteKey, event) : undefined}
       icon={<Icon className="size-3.5 shrink-0 text-muted-foreground" />}
       title={
-        note.kind === 'web' && note.url
-          ? note.url.replace(/^https?:\/\//, '')
-          : note.kind === 'markdown'
-            ? (note.filePath?.split('/').pop() ?? label)
-            : (note.title ?? label)
+        note.kind === 'web' && note.url ? (
+          note.url.replace(/^https?:\/\//, '')
+        ) : note.kind === 'markdown' ? (
+          (note.filePath?.split('/').pop() ?? label)
+        ) : (
+          <EditableCardTitle
+            value={note.title}
+            fallback={label}
+            onSave={(title) => update({ title })}
+          />
+        )
       }
       actions={
         note.kind === 'sticky' ? (

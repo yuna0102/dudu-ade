@@ -1,7 +1,6 @@
 import type { TerminalTabActivityStatus } from '@/components/tab-bar/terminal-tab-activity-status'
 import type { SlotAgent } from './board-templates'
 import { readPersistedJson, writePersistedJsonSoon } from './dudu-ade-persistence'
-import { HANDOFF_PRESETS } from './handoff'
 
 /** One AI the conductor may hand work to, with what it is good at. */
 export type RelayMember = {
@@ -26,55 +25,77 @@ export const RELAY_ROSTER: RelayMember[] = [
   { id: 'codex', agent: 'codex', model: '', good: '두 번째 구현 의견, 테스트 작성' }
 ]
 
-/** One piece of work the conductor asks for; reuse sends it to an earlier worker's window instead of a new one. */
+/** One piece of work the head hands to a node; the node's terminal gets it as a prompt. */
 export type RelayAsk = {
-  /** Stable id once the app holds it (proposal or step), so edits, icons and positions survive renames. */
+  /** Stable id once the app holds it, so the user's edits stick to the right row. */
   id?: string
-  member: string
-  role: string
+  node: string
   ask: string
   reason?: string
   pause?: boolean
-  reuse?: string
 }
 
-/** A handed-out piece of work; steps with the same batch run at the same time and report together. */
-export type RelayStep = RelayAsk & {
+export type NodeState = 'running' | 'seen' | 'done' | 'waiting'
+
+/** A node of the process: one terminal on the board. The head node is the conductor. */
+export type RelayNode = {
   id: string
-  /** Result file, fixed when the step is handed out so renaming the role keeps the path. */
-  file: string
-  batch: number
-  tabId?: string
-  state?: 'running' | 'seen' | 'done'
+  role: string
+  /** What this node takes on; the head reads it when splitting work. */
+  scope?: string
+  /** Board card key of the terminal this node is; empty until one is picked or opened. */
+  cardKey?: string
+  /** A window opened for this node that has not shown up on the board yet. */
+  pendingTab?: string
+  /** The AI a new window for this node starts with. */
+  member: string
+  conductor?: boolean
+  state?: NodeState
+  /** The last ask and where its result goes. */
+  ask?: string
+  file?: string
+  batch?: number
 }
 
 export const MAX_PARALLEL = 4
 
-/** A board's relay: a conductor window decides each next step by writing next.json; workers report through files. */
+/**
+ * A board's relay: a process of nodes bound to the board's terminals. The head terminal splits a goal by writing
+ * next.json, whether the user pressed run or talked to the head directly; the app hands each ask to its terminal.
+ */
 export type BoardRelay = {
   id: string
+  /** The current goal; empty until the first run or until the head is told one in its terminal. */
   goal: string
   worktreeId: string
   worktreePath: string
-  fromKey: string
   where: string
-  conductor: string
-  conductorTab?: string
-  /** Members the conductor may use. */
-  members: string[]
-  /** Ask the user before every step, not only the ones the conductor marks. */
+  nodes: RelayNode[]
+  /** Lines between nodes the user kept; the relation itself lives in the board link between the two terminals. */
+  edges: [string, string][]
+  /** Ask the user before every hand-out, not only the ones the head marks. */
   confirmEach: boolean
-  steps: RelayStep[]
-  /** Steps the conductor proposed that wait for the user. */
   proposal?: RelayAsk[]
-  /** Flow view: node positions the user dragged, links the user added or hid, icons the user picked (by node id). */
   layout?: Record<string, { x: number; y: number }>
-  links?: { add: [string, string][]; hide: [string, string][] }
   icons?: Record<string, string>
+  pinnedTools?: ('github' | 'figma' | 'chrome' | 'linear')[]
+  /** Which node a pinned tool hangs from. */
+  toolFrom?: Partial<Record<'github' | 'figma' | 'chrome' | 'linear', string>>
   /** mtime of next.json already acted on. */
   planMtime: number
+  /** Last batch number handed out. */
+  batch: number
+  /** What the head was last told about the process; a change asks to tell it again. */
+  told?: string
   done?: string
 }
+
+/** A relay saved before nodes existed has no process to show; it starts over. */
+export const validRelay = (relay: BoardRelay | undefined): BoardRelay | undefined =>
+  relay && Array.isArray(relay.nodes) && Array.isArray(relay.edges) ? relay : undefined
+
+export const headOf = (relay: Pick<BoardRelay, 'nodes'>): RelayNode | undefined =>
+  relay.nodes.find((node) => node.conductor)
 
 const ROSTER_KEY = 'dudu-ade:relay-roster'
 const AGENTS: readonly SlotAgent[] = ['claude', 'codex', 'antigravity']
@@ -123,87 +144,118 @@ export const memberLabel = (id: string): string => {
 
 export const relayDir = (relay: Pick<BoardRelay, 'id'>): string => `.dudu-relay/${relay.id}`
 export const nextFile = (relay: Pick<BoardRelay, 'id'>): string => `${relayDir(relay)}/next.json`
-export const resultFile = (relay: Pick<BoardRelay, 'id'>, index: number, role: string): string =>
-  `${relayDir(relay)}/${index + 1}-${role.replace(/[^\p{L}\p{N}]+/gu, '-')}.md`
+export const resultFile = (relay: Pick<BoardRelay, 'id'>, batch: number, role: string): string =>
+  `${relayDir(relay)}/${batch}-${role.replace(/[^\p{L}\p{N}]+/gu, '-')}.md`
 
-/** The conductor's first prompt: goal, who is available, and the next.json protocol. */
-export function conductorPrompt(relay: BoardRelay): string {
-  const roster = relay.members.map((id) => `- ${id}: ${memberLabel(id)}, ${memberOf(id).good}`)
-  return [
-    `[릴레이 지휘] 목표: ${relay.goal}`,
-    `대상: ${relay.where}`,
-    '당신은 지휘 담당입니다. 직접 구현하지 말고, 과업을 나눠 아래 AI 중 맞는 담당에게 맡기세요. 공통 규칙은 AGENTS.md 에 있고 모든 담당이 함께 읽습니다.',
-    '맡길 수 있는 AI:',
-    ...roster,
-    `참고 순서(바꿔도 됨): ${HANDOFF_PRESETS.map((preset) => preset.role).join(' > ')}`,
-    `맡길 때: ${nextFile(relay)} 파일을 아래 JSON 하나로 덮어쓰세요.`,
-    '{"member":"위 id","role":"짧은 역할 이름","ask":"구체적인 요청","reason":"이 AI를 고른 이유","pause":false,"reuse":"(선택) 같은 담당 창에 다시 맡길 때 앞 단계 role"}',
-    `서로 기다릴 필요 없는 일은 {"parallel":[위 형식, ...]} 로 최대 ${MAX_PARALLEL}개를 동시에 맡기세요. 같은 파일을 고치는 일은 나누지 마세요. 모두 끝나면 한 번에 알려 드립니다.`,
-    'pause 는 사용자 확인이 필요한 결정(설계 확정, 위험한 변경, 최종 승인 전)일 때 true 로 하세요.',
-    '담당이 끝나면 결과 파일 경로를 알려 드립니다. 읽고 다음 일을 정하세요. 리뷰에서 문제가 나오면 reuse 로 구현 담당에게 되돌려도 됩니다.',
-    `모두 끝나면 {"done":true,"summary":"결과 요약"} 을 쓰세요. ${relayDir(relay)} 폴더는 커밋하지 않습니다.`
-  ].join('\n')
+/** A relation between two nodes as the head and the workers read it. */
+export type RelayRelation = {
+  from: string
+  to: string
+  label: string
+  rule: string
+  twoWay: boolean
 }
 
-/** A worker's prompt: the goal, the conductor's ask, earlier results to read, and where to write its own. */
-export function workerPrompt(relay: BoardRelay, index: number): string {
-  const step = relay.steps[index]
-  const earlier = relay.steps.filter((s) => s.batch < step.batch).map((s) => s.file)
-  const peers = relay.steps.filter((s, at) => s.batch === step.batch && at !== index)
+const relationLine = (relay: BoardRelay, r: RelayRelation): string => {
+  const role = (id: string): string => relay.nodes.find((n) => n.id === id)?.role ?? id
+  return `- ${role(r.from)} ${r.twoWay ? '<->' : '->'} ${role(r.to)} (${r.label}): ${r.rule}`
+}
+
+/**
+ * What the head knows about the process: its nodes, their terminals and the relations, plus the next.json protocol.
+ * Sent when the process is made or changed, and again with every goal.
+ */
+export function processPrompt(
+  relay: BoardRelay,
+  windowOf: (node: RelayNode) => string,
+  relations: readonly RelayRelation[]
+): string {
+  const workers = relay.nodes.filter((node) => !node.conductor)
   return [
-    `[릴레이 ${index + 1}] ${step.role} (지휘 담당이 맡김)`,
-    peers.length > 0
-      ? `동시에 일하는 담당: ${peers.map((s) => `${s.role}(${memberLabel(s.member)})`).join(', ')}. 맡은 범위 밖의 파일은 고치지 말고, 겹치면 결과 파일에 적어 주세요`
-      : '',
-    `목표: ${relay.goal}`,
+    '[릴레이 프로세스] 당신은 이 보드의 지휘(헤드) 터미널입니다. 직접 구현하지 말고, 목표를 나눠 아래 노드에 맡기세요. 공통 규칙은 AGENTS.md 에 있습니다.',
     `대상: ${relay.where}`,
-    earlier.length > 0 ? `앞 단계 결과: ${earlier.join(', ')} 중 필요한 것을 먼저 읽어 주세요` : '',
-    `요청: ${step.ask}`,
-    `끝나면: 결과를 ${step.file} 에 정리해 주세요(결정, 바꾼 파일, 남은 문제, 다른 담당에게 묻고 싶은 것). ${relayDir(relay)} 폴더는 커밋하지 않습니다`
+    '노드(각 노드는 보드에 열린 터미널 하나):',
+    ...workers.map(
+      (node) =>
+        `- ${node.id}: ${node.role}, ${windowOf(node)}${node.scope ? `. 맡는 범위: ${node.scope}` : ''}`
+    ),
+    relations.length > 0 ? '연결 관계:' : '',
+    ...relations.map((r) => relationLine(relay, r)),
+    `맡길 때: ${nextFile(relay)} 파일을 아래 JSON 하나로 덮어쓰세요.`,
+    '{"node":"위 노드 id","ask":"구체적인 요청","reason":"이 노드에 맡기는 이유","pause":false}',
+    `서로 기다릴 필요 없는 일은 {"parallel":[위 형식, ...]} 로 최대 ${MAX_PARALLEL}개를 동시에 맡기세요. 같은 파일을 고치는 일은 나누지 마세요. 모두 끝나면 한 번에 알려 드립니다.`,
+    'pause 는 사용자 확인이 필요한 결정(설계 확정, 위험한 변경, 최종 승인 전)일 때 true 로 하세요.',
+    '사용자가 이 창에서 상의하다가 "시작해줘" 라고 하면, 상의한 내용을 목표로 삼아 위 방식으로 맡기세요. 그 전에는 next.json 을 쓰지 마세요.',
+    `모두 끝나면 {"done":true,"summary":"결과 요약"} 을 쓰세요. ${relayDir(relay)} 폴더는 커밋하지 않습니다.`
   ]
     .filter(Boolean)
     .join('\n')
 }
 
-/** One message to the conductor once every step of a batch is done. */
-export const reportPrompt = (relay: BoardRelay, batch: number): string => {
-  const done = relay.steps
-    .filter((step) => step.batch === batch)
-    .map((step) => `${step.role}(${memberLabel(step.member)}) ${step.file}`)
-  return `[릴레이] 끝난 담당: ${done.join(', ')}. 결과를 읽고 다음 일을 ${nextFile(relay)} 에 써 주세요.`
+export const goalPrompt = (goal: string): string =>
+  `[릴레이 실행] 목표: ${goal}\n위 프로세스대로 나눠 next.json 에 써 주세요.`
+
+/** A worker's prompt: its part, the goal, earlier results to read, the relations it is in, and where to write. */
+export function workerPrompt(
+  relay: BoardRelay,
+  node: RelayNode,
+  relations: readonly RelayRelation[]
+): string {
+  const earlier = relay.nodes
+    .filter((n) => n.file && n.batch !== undefined && n.batch < (node.batch ?? 0))
+    .map((n) => n.file)
+  const peers = relay.nodes.filter(
+    (n) => n.id !== node.id && n.batch === node.batch && n.state && n.state !== 'done'
+  )
+  const mine = relations.filter((r) => r.from === node.id || r.to === node.id)
+  return [
+    `[릴레이] ${node.role} (헤드가 맡김)`,
+    relay.goal ? `목표: ${relay.goal}` : '',
+    node.scope ? `맡는 범위: ${node.scope}` : '',
+    peers.length > 0
+      ? `동시에 일하는 노드: ${peers.map((n) => n.role).join(', ')}. 맡은 범위 밖의 파일은 고치지 말고, 겹치면 결과 파일에 적어 주세요`
+      : '',
+    earlier.length > 0 ? `앞 단계 결과: ${earlier.join(', ')} 중 필요한 것을 먼저 읽어 주세요` : '',
+    mine.length > 0 ? '연결 규칙:' : '',
+    ...mine.map((r) => relationLine(relay, r)),
+    `요청: ${node.ask ?? ''}`,
+    `끝나면: 결과를 ${node.file} 에 정리해 주세요(결정, 바꾼 파일, 남은 문제, 다른 노드에게 묻고 싶은 것). ${relayDir(relay)} 폴더는 커밋하지 않습니다`
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
-export const runningSteps = (relay: Pick<BoardRelay, 'steps'>): RelayStep[] =>
-  relay.steps.filter((step) => step.state === 'running' || step.state === 'seen')
+/** One message to the head once every node of a batch is done. */
+export const reportPrompt = (relay: BoardRelay, batch: number): string => {
+  const done = relay.nodes
+    .filter((node) => node.batch === batch && node.file)
+    .map((node) => `${node.role} ${node.file}`)
+  return `[릴레이] 끝난 노드: ${done.join(', ')}. 결과를 읽고 다음 일을 ${nextFile(relay)} 에 써 주세요.`
+}
+
+export const runningNodes = (relay: Pick<BoardRelay, 'nodes'>): RelayNode[] =>
+  relay.nodes.filter((node) => node.state === 'running' || node.state === 'seen')
 
 const text = (value: unknown, max: number): string =>
   typeof value === 'string' ? value.trim().slice(0, max) : ''
 
-function askOf(raw: unknown, members: readonly string[]): RelayAsk | null {
+function askOf(raw: unknown, nodes: readonly string[]): RelayAsk | null {
   if (!raw || typeof raw !== 'object') {
     return null
   }
   const value = raw as Record<string, unknown>
-  const member = text(value.member, 20)
-  const role = text(value.role, 20)
+  const node = text(value.node, 40)
   const ask = text(value.ask, 2000)
-  if (!members.includes(member) || !role || !ask) {
+  if (!nodes.includes(node) || !ask) {
     return null
   }
-  return {
-    member,
-    role,
-    ask,
-    reason: text(value.reason, 300) || undefined,
-    pause: value.pause === true,
-    reuse: text(value.reuse, 20) || undefined
-  }
+  return { node, ask, reason: text(value.reason, 300) || undefined, pause: value.pause === true }
 }
 
-/** Reads next.json written by the conductor: one step, up to MAX_PARALLEL at once, or done. Only allowed members pass. */
+/** Reads next.json written by the head: one ask, up to MAX_PARALLEL at once, or done. Only the process's worker nodes pass. */
 export function parseNext(
   content: string,
-  members: readonly string[]
+  nodes: readonly string[]
 ): RelayAsk[] | { done: string } | null {
   let raw: unknown
   try {
@@ -222,8 +274,9 @@ export function parseNext(
   if (list.length === 0 || list.length > MAX_PARALLEL) {
     return null
   }
-  const asks = list.map((item) => askOf(item, members))
-  return asks.every((ask) => ask !== null) ? (asks as RelayAsk[]) : null
+  const asks = list.map((item) => askOf(item, nodes))
+  const unique = new Set(asks.map((ask) => ask?.node)).size === asks.length
+  return unique && asks.every((ask) => ask !== null) ? (asks as RelayAsk[]) : null
 }
 
 const BUSY: ReadonlySet<TerminalTabActivityStatus> = new Set([
@@ -232,9 +285,9 @@ const BUSY: ReadonlySet<TerminalTabActivityStatus> = new Set([
   'monitoring'
 ])
 
-/** A running step's window was seen working, then went quiet: it is done. */
+/** A running node's window was seen working, then went quiet: it is done. */
 export function relayTick(
-  step: Pick<RelayStep, 'state'>,
+  step: Pick<RelayNode, 'state'>,
   status: TerminalTabActivityStatus | undefined
 ): 'seen' | 'done' | null {
   if (step.state === 'running') {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NOTE_MENU } from './board-note-menu'
+import { AddCardMenu } from './AddCardMenu'
 import {
   Eye,
   FolderPlus,
@@ -11,8 +11,6 @@ import {
   Hand,
   History,
   Save,
-  FileBox,
-  FileText,
   LayoutTemplate,
   Trash2,
   MousePointer2,
@@ -26,8 +24,7 @@ import {
   Minus,
   Plus,
   RefreshCw,
-  SquareTerminal,
-  FileCode2
+  SquareTerminal
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -44,7 +41,6 @@ import {
 import type { BoardNote, BoardNoteKind, LayoutPreset } from './board-layout-state'
 import { BoardCardPickers, type BoardCardPicker } from './BoardCardPickers'
 import { BoardViewToggle } from './BoardViewToggle'
-import { pickCodeCard } from './CodeFileBody'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import type { AlignMode } from './board-selection'
 import type { BoardTool } from './use-board-tools'
@@ -238,24 +234,7 @@ export function BoardToolbar({
           <DropdownMenuLabel className="text-2xs text-muted-foreground">
             {DUDU_ADE_COPY.cards}
           </DropdownMenuLabel>
-          {NOTE_MENU.map(({ kind, label, icon: Icon }) => (
-            <DropdownMenuItem key={kind} onSelect={() => onAddNote(kind)}>
-              <Icon />
-              {label}
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuItem onSelect={() => setPicker('artifact')}>
-            <FileBox />
-            {DUDU_ADE_COPY.artifactCard}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setPicker('markdown')}>
-            <FileText />
-            {DUDU_ADE_COPY.markdownCard}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void pickCodeCard(onAddNote)}>
-            <FileCode2 />
-            코드 파일 (SQL 등, 복사용)
-          </DropdownMenuItem>
+          <AddCardMenu onAddNote={onAddNote} onPick={setPicker} />
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>

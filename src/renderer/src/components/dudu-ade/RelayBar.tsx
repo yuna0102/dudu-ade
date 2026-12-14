@@ -1,131 +1,149 @@
-import { useEffect, useState } from 'react'
-import { useSavedState } from './use-saved-state'
-import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { ChevronDown, ChevronUp, Play, Plus, Send, Workflow, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
+import type { BoardLink } from './board-layout-state'
 import type { BoardTerminal } from './board-terminal-listing'
 import { useDuduAdeStore } from './dudu-ade-store'
-import { memberLabel, runningSteps } from './relay'
-import { finishRunning, runSteps, stopRelay } from './relay-actions'
-import { paneKeyOf } from './board-agent-labels'
-import { DEFAULT_ICON } from './relay-flow-layout'
+import type { CodeApp } from './node-outputs'
+import { TOOL_META, TOOL_ORDER } from './outside-tools'
+import { runningNodes, validRelay, type BoardRelay } from './relay'
+import { finishRunning, handOut, headOutdated, stopRelay, tellHead } from './relay-actions'
+import { addNode, dropProposal, editProposal, pinTool } from './relay-edit'
 import { RelayFlow } from './RelayFlow'
-import { RelayNodeEditor } from './RelayNodeEditor'
-import { RelayProgress } from './RelayProgress'
-import { RelayToolDetail } from './RelayToolDetail'
-import type { AgentToolUse } from '../../../../shared/dudu-ade-code-board'
+import { RelayPopover } from './RelayPopover'
+import type { OutsideTool } from '../../../../shared/dudu-ade-code-board'
 import type { BoardTerminalMeta } from './use-board-terminals'
+import { useRelayViews } from './use-relay-views'
 import { useRelayWatch } from './use-relay-watch'
+import { useSavedState } from './use-saved-state'
 
-/** The relay over the board: a line of what happens now, the flow of who does what, and proposals to approve. */
+/**
+ * The relay over the board: a process whose nodes are the board's terminals. Run a goal from here or tell the head
+ * terminal directly; either way the head splits it and each node's terminal gets its part.
+ */
 export function RelayBar({
   terminals,
-  meta
+  meta,
+  applyLink
 }: {
   terminals: BoardTerminal[]
   meta: Map<string, BoardTerminalMeta>
+  applyLink: (link: BoardLink) => void
 }): React.JSX.Element | null {
   useRelayWatch(terminals, meta)
-  const relay = useDuduAdeStore((s) => s.board.relay)
-  const focusCard = useDuduAdeStore((s) => s.focusCard)
-  const [open, setOpen] = useSavedState('relay.flowOpen', true)
-  const [override, setOverride] = useState<Record<number, string>>({})
-  const [selected, setSelected] = useState<string | null>(null)
-  const activity = useDuduAdeStore((s) => s.agentActivity)
-  const [now, setNow] = useState(() => Date.now())
-  // "n초 전" in the progress panel moves on while a node is open.
-  useEffect(() => {
-    if (!selected) {
-      return
-    }
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 5_000)
-    return () => clearInterval(timer)
-  }, [selected])
+  const relay = validRelay(useDuduAdeStore((s) => s.board.relay))
   if (!relay) {
-    return null
+    const start = terminals[0]
+    return start ? (
+      <button
+        type="button"
+        data-board-card
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={() => useDuduAdeStore.getState().setRelayFrom(start.key)}
+        className="absolute top-14 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 py-1 text-xs text-muted-foreground shadow hover:text-foreground"
+        title="보드의 터미널을 노드로 묶어 프로세스를 만듭니다. 헤드 터미널이 일을 나눠 맡깁니다"
+      >
+        <Workflow className="size-3.5 text-primary" />
+        릴레이 시작
+      </button>
+    ) : null
   }
-  const running = runningSteps(relay)
-  const proposal = relay.proposal
-  const note = relay.done
-    ? `완료: ${relay.done}`
+  return <RelayPanel r={relay} terminals={terminals} meta={meta} applyLink={applyLink} />
+}
+
+function RelayPanel({
+  r,
+  terminals,
+  meta,
+  applyLink
+}: {
+  r: BoardRelay
+  terminals: BoardTerminal[]
+  meta: Map<string, BoardTerminalMeta>
+  applyLink: (link: BoardLink) => void
+}): React.JSX.Element {
+  const [open, setOpen] = useSavedState('relay.flowOpen', true)
+  const [codeApp, setCodeApp] = useSavedState<CodeApp>('relay.codeApp', 'code')
+  const [selected, setSelected] = useState<string | null>(null)
+  const [goal, setGoal] = useState<string | null>(null)
+  const [skip, setSkip] = useState<string[]>([])
+  const close = useCallback(() => setSelected(null), [])
+  const views = useRelayViews(r, terminals, meta)
+  const running = runningNodes(r)
+  const role = (id: string): string => r.nodes.find((n) => n.id === id)?.role ?? id
+  const proposal = r.proposal
+  const outdated = headOutdated(r, terminals)
+  const note = r.done
+    ? `완료: ${r.done}. 다음 목표는 ▶ 실행이나 헤드 터미널에서 시키면 됩니다`
     : proposal
-      ? `지휘 제안: ${proposal.map((ask) => `${ask.role}(${memberLabel(ask.member)})`).join(', ')}. ${proposal[0].reason ?? ''}`
+      ? `헤드 제안: ${proposal.map((a) => role(a.node)).join(', ')}. 고칠 것은 고치고 맡겨 주세요`
       : running.length > 0
-        ? `${running.map((step) => `${step.role}(${memberLabel(step.member)})`).join(', ')} 진행 중${running.length > 1 ? '. 모두 끝나면 지휘에게 한 번에 알립니다' : '. 끝나면 지휘에게 알립니다'}`
-        : '지휘가 다음 담당을 정하는 중입니다'
-  const openTab = (tabId: string): void => {
-    const key = terminals.find((terminal) => terminal.tabId === tabId)?.key
-    if (key) {
-      focusCard(key)
+        ? `${running.map((n) => n.role).join(', ')} 진행 중${running.length > 1 ? '. 모두 끝나면 헤드에 한 번에 알립니다' : '. 끝나면 헤드에 알립니다'}`
+        : '▶ 실행으로 목표를 주거나, 헤드 터미널에서 상의한 뒤 "시작해줘" 라고 하면 됩니다'
+  const run = async (): Promise<void> => {
+    if (goal?.trim() && (await tellHead(terminals, goal.trim()))) {
+      setGoal(null)
     }
   }
-
-  function renderSelected(): React.JSX.Element | null {
-    if (!relay || !selected) {
-      return null
-    }
-    if (selected.startsWith('tool:')) {
-      return (
-        <RelayToolDetail
-          tool={selected.slice('tool:'.length) as AgentToolUse['tool']}
-          repoPath={relay.worktreePath}
-          terminals={terminals}
-          now={now}
-        />
-      )
-    }
-    if (selected.startsWith('sub:')) {
-      const sub = activity.find(
-        (entry) => `sub:${entry.paneKey}:${entry.subagent?.id}` === selected
-      )
-      return sub ? <RelayProgress title="서브에이전트" entries={[sub]} now={now} /> : null
-    }
-    const step = relay.steps.find((s) => s.id === selected)
-    const tabId = selected === 'conductor' ? relay.conductorTab : step?.tabId
-    const terminal = terminals.find((t) => tabId && t.tabId === tabId)
-    const kind =
-      selected === 'goal' || selected === 'conductor' || selected === 'done'
-        ? selected
-        : step
-          ? 'step'
-          : 'proposal'
-    return (
-      <div className={terminal ? 'grid grid-cols-2 gap-2' : ''}>
-        {terminal && (
-          <RelayProgress
-            title={step?.role ?? '지휘'}
-            status={meta.get(terminal.key)?.status}
-            entries={activity.filter((entry) => entry.paneKey === paneKeyOf(terminal))}
-            now={now}
-          />
-        )}
-        <RelayNodeEditor
-          relay={relay}
-          nodeId={selected}
-          fallbackIcon={DEFAULT_ICON[kind]}
-          terminals={terminals}
-          onOpen={openTab}
-          onClose={() => setSelected(null)}
-        />
-      </div>
-    )
-  }
-
   return (
     <div
       data-board-card
       onPointerDown={(event) => event.stopPropagation()}
-      className="absolute top-14 left-1/2 z-30 flex max-w-[min(1080px,94%)] -translate-x-1/2 flex-col gap-1.5 rounded-xl border border-border bg-background/95 px-3 py-2 shadow-lg backdrop-blur"
+      className="absolute top-14 left-1/2 z-30 flex max-w-[min(1180px,94%)] -translate-x-1/2 flex-col gap-1.5 rounded-xl border border-border bg-background/95 px-3 py-2 shadow-lg backdrop-blur"
     >
       <div className="flex items-center gap-2 text-xs">
         <span className="font-semibold text-primary">릴레이</span>
-        <span className="truncate text-muted-foreground" title={relay.goal}>
-          {relay.goal}
+        <span className="truncate text-muted-foreground" title={r.goal}>
+          {r.goal ? `이번 목표: ${r.goal}` : '목표 없음'}
         </span>
+        <span className="ml-auto" />
+        {outdated && (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => void tellHead(terminals)}
+            title="노드, 역할, 연결 관계가 바뀐 것을 헤드 터미널에 알립니다"
+          >
+            <Send className="size-3" />
+            헤드에 알리기
+          </Button>
+        )}
+        <Button size="xs" onClick={() => setGoal(goal === null ? '' : null)}>
+          <Play className="size-3" />
+          실행
+        </Button>
+        {open && (
+          <>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => setSelected(addNode())}
+              title="터미널을 연결할 새 노드"
+            >
+              <Plus className="size-3" />
+              노드
+            </Button>
+            <select
+              value=""
+              onChange={(event) => event.target.value && pinTool(event.target.value as OutsideTool)}
+              className="h-6 rounded-md border border-border bg-transparent px-1 text-2xs text-muted-foreground"
+              aria-label="툴 노드 추가"
+              title="GitHub, Figma, Chrome, Linear 노드를 넣습니다. 담당 노드의 오른쪽 점을 끌어 이어 줍니다"
+            >
+              <option value="">+ 툴 노드</option>
+              {TOOL_ORDER.filter((tool) => !r.pinnedTools?.includes(tool)).map((tool) => (
+                <option key={tool} value={tool}>
+                  {TOOL_META[tool].label}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         <button
           type="button"
           onClick={() => setOpen(!open)}
-          className="ml-auto flex items-center gap-0.5 rounded px-1 text-2xs text-muted-foreground hover:bg-muted"
+          className="flex items-center gap-0.5 rounded px-1 text-2xs text-muted-foreground hover:bg-muted"
         >
           {open ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
           {open ? '흐름 접기' : '흐름 보기'}
@@ -133,51 +151,95 @@ export function RelayBar({
         <button
           type="button"
           onClick={stopRelay}
-          title="릴레이 끝내기(열린 창은 그대로 둡니다)"
+          title="릴레이 끝내기(터미널과 연결선은 그대로 둡니다)"
           className="rounded p-0.5 text-muted-foreground hover:bg-muted"
         >
           <X className="size-3.5" />
         </button>
       </div>
-      {open && (
-        <RelayFlow relay={relay} terminals={terminals} selected={selected} onSelect={setSelected} />
+      {goal !== null && (
+        <div className="flex items-center gap-1.5">
+          <input
+            autoFocus
+            value={goal}
+            onChange={(e) => setGoal(e.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {
+                void run()
+              } else if (event.key === 'Escape') {
+                setGoal(null)
+              }
+            }}
+            placeholder="이번에 할 일 (프로세스는 그대로, 헤드가 노드별로 나눠 제안합니다)"
+            className="h-7 min-w-0 flex-1 rounded-md border border-border bg-transparent px-2 text-xs"
+          />
+          <Button size="xs" disabled={!goal.trim()} onClick={() => void run()}>
+            헤드에 보내기
+          </Button>
+        </div>
       )}
-      {open && selected && renderSelected()}
+      {open && (
+        <RelayFlow
+          relay={r}
+          views={views}
+          codeApp={codeApp}
+          selected={selected}
+          onSelect={setSelected}
+        />
+      )}
+      {proposal && (
+        <div className="flex flex-col gap-1 rounded-lg border border-primary/40 p-2 text-xs">
+          <span className="font-semibold">
+            헤드가 제안한 이번 할 일{' '}
+            <span className="font-normal text-muted-foreground">
+              체크한 노드만, 고친 그대로 각 터미널에 들어갑니다
+            </span>
+          </span>
+          {proposal.map((ask) => (
+            <div key={ask.id} className="grid grid-cols-[18px_140px_1fr] items-start gap-2">
+              <input
+                type="checkbox"
+                checked={!skip.includes(ask.id!)}
+                onChange={(e) =>
+                  setSkip(
+                    e.target.checked ? skip.filter((id) => id !== ask.id) : [...skip, ask.id!]
+                  )
+                }
+                className="mt-1"
+              />
+              <span className="truncate pt-0.5 font-medium">{role(ask.node)}</span>
+              <textarea
+                key={ask.id}
+                defaultValue={ask.ask}
+                onBlur={(e) => editProposal(ask.id!, e.target.value)}
+                rows={2}
+                className="resize-none rounded-md border border-border bg-transparent px-2 py-1 text-xs"
+              />
+            </div>
+          ))}
+          <div className="flex justify-end gap-1.5">
+            <Button size="xs" variant="ghost" onClick={() => dropProposal(proposal)}>
+              취소
+            </Button>
+            <Button
+              size="xs"
+              onClick={() => {
+                const asks = proposal.filter((ask) => !skip.includes(ask.id!))
+                setSkip([])
+                void handOut(asks, terminals)
+              }}
+            >
+              {proposal.length - skip.length > 1
+                ? `${proposal.length - skip.length}개 동시에 맡기기`
+                : '맡기기'}
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2 text-2xs text-muted-foreground">
         <span className="min-w-0 flex-1 truncate" title={note}>
           {note}
         </span>
-        {proposal?.map((ask, index) => (
-          <select
-            key={`${index}-${ask.role}`}
-            value={override[index] ?? ask.member}
-            onChange={(event) => setOverride({ ...override, [index]: event.target.value })}
-            className="h-6 rounded-md border border-border bg-transparent px-1 text-2xs"
-            title={`${ask.role}: 다른 AI 에게 맡기려면 바꿔 주세요`}
-          >
-            {relay.members.map((id) => (
-              <option key={id} value={id}>
-                {`${ask.role}: ${memberLabel(id)}`}
-              </option>
-            ))}
-          </select>
-        ))}
-        {proposal && (
-          <Button
-            size="xs"
-            onClick={() => {
-              const asks = proposal.map((ask, index) => {
-                const member = override[index] ?? ask.member
-                // A different AI means a new window, not the earlier one.
-                return { ...ask, member, reuse: member === ask.member ? ask.reuse : undefined }
-              })
-              setOverride({})
-              void runSteps(asks, terminals)
-            }}
-          >
-            {proposal.length > 1 ? `${proposal.length}개 동시에 맡기기` : '맡기기'}
-          </Button>
-        )}
         {running.length > 0 && (
           <Button
             size="xs"
@@ -185,10 +247,24 @@ export function RelayBar({
             onClick={() => finishRunning(terminals)}
             title="창 상태를 알 수 없을 때 직접 알립니다"
           >
-            끝났으면 지휘에게 알리기
+            끝났으면 헤드에게 알리기
           </Button>
         )}
       </div>
+      {selected && (
+        <RelayPopover
+          key={selected}
+          relay={r}
+          selected={selected}
+          views={views}
+          terminals={terminals}
+          meta={meta}
+          codeApp={codeApp}
+          setCodeApp={setCodeApp}
+          applyLink={applyLink}
+          onClose={close}
+        />
+      )}
     </div>
   )
 }

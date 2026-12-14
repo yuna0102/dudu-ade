@@ -68,6 +68,8 @@ export type BoardNote = {
   filePath?: string
   /** gitgraph, shared, tools: the repository (or worktree) folder the card shows. */
   repoPath?: string
+  /** git: a branch other than the checked-out one to show; absent means the checked-out branch. */
+  branch?: string
   /** kanban: column titles; absent means 할 일, 진행 중, 완료. */
   columns?: string[]
 }

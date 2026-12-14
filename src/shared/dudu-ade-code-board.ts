@@ -70,11 +70,27 @@ export const CODE_FILE_EXTENSIONS = [
   'md'
 ]
 
-/** An outside tool a window used lately: GitHub (gh, git push), Figma, Chrome or Linear. */
+export type OutsideTool = 'github' | 'figma' | 'chrome' | 'linear'
+
+/** An outside tool (GitHub via gh or git push, Figma, Chrome, Linear) or a skill a window used lately. */
 export type AgentToolUse = {
   paneKey: string
-  tool: 'github' | 'figma' | 'chrome' | 'linear'
+  tool: OutsideTool | 'skill'
   at: number
   /** What it did, short: the gh command or the tool's action name. */
   detail: string
+}
+
+/** A local branch of a repository, newest commit first. */
+export type GitBranchInfo = {
+  name: string
+  /** Checked out in the folder that was asked about. */
+  current: boolean
+  upstream: string | null
+  ahead: number
+  behind: number
+  /** The upstream branch was deleted on the remote. */
+  gone: boolean
+  subject: string
+  at: number
 }

@@ -236,3 +236,36 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 - 확인: 웹 카드는 iframe, CSP 에 frame-src 제한 없음. Figma 주소는 figmaEmbedUrl 로 임베드 변환(비공개 파일은 로그인 필요할 수 있음)
 - 안내 가이드 GUIDE_VERSION 2026-12-14c, 10장
 - 릴리스: v2.0.0 자산만 교체(11:42 빌드). 소스는 커밋하지 않음
+
+## 22. 릴레이 메뉴, 툴 노드 고정, 브랜치 선택 (1214)
+
+- "+ 추가" 메뉴에 "릴레이 시작"(relayFrom '' 이면 첫 창으로 열고 창 선택 가능), "협업 현황 세트"(결정 대기, 공유 지침)
+- 외부 툴 상태 카드는 메뉴와 템플릿에서 뺌(기존 카드는 그대로 표시). 대신 릴레이 흐름의 "+ 툴 노드"로 GitHub, Figma, Chrome, Linear 노드 고정(relay.pinnedTools), 툴 노드 상세에서 "흐름에서 빼기"
+- 릴레이가 없을 때 보드 위쪽에 "릴레이 시작" 버튼. 축소 0.35 미만이면 카드 연결 점 숨김
+- Git 상태 카드: GitStatusBody.tsx 로 분리, 저장소 로컬 브랜치 선택(main git-branches.ts, duduAde:gitBranches). 체크아웃 안 된 브랜치는 마지막 커밋, 원격 대비 올릴/받을 커밋, 원격 삭제 여부
+
+## 23. 추가 메뉴 묶음, 카드 제목, 지침 점수, 스킬 추천 (1214)
+
+- "+ 추가" 카드 메뉴: AddCardMenu.tsx + board-note-menu.ts(ADD_GROUPS). 기본, 문서, 관리, 시각화, 연결(외부 툴 상태는 하위 메뉴, 고르면 릴레이 흐름에 툴 노드 고정, 릴레이 없으면 시작 창 열기)
+- 카드 제목: EditableCardTitle.tsx, 두 번 눌러 수정(웹, MD 카드는 주소, 파일 이름 그대로)
+- 지침 점수: instruction-score.ts(크기 토큰 추정, 반복, 날짜 덧붙임, 긴 줄, 제목 구조, 강조어), 목록에 수정일과 점수, 열면 InstructionScorePanel, 새로고침 아이콘으로 다시 계산. 앱 안에서만 계산
+- 스킬: 작업 기록의 Skill 호출을 tool 'skill' 로 읽음(OutsideTool 타입 분리). 노드 패널 RelaySkills(쓰는 스킬, 추천 스킬 누르면 창에 전달). 추천은 skill-suggest.ts(역할과 요청 단어를 스킬 설명과 맞춤). Claude 담당 첫 지시에 "참고할 스킬" 한 줄
+- 사용자 스킬 이름 변경(앱 밖): ~/.claude/skills loopit-* → dudu-*, loopit-design 은 dudu-design 에 합치고 .trash/loopit-design-merged-1214 로 옮김. 전역 CLAUDE.md, loopit_agent 와 역할 폴더 CLAUDE.md 참조 수정
+
+## 24. 1214 오후: 대화상자 입력, 웹 타일, 양방향 릴레이 시안
+
+- 메뉴에서 연 대화상자 입력칸이 안 눌리던 문제: `after-menu.ts` 의 `afterMenuCloses()` 로 메뉴가 닫힌 뒤 열기
+- 웹 타일: 구글, 노션, GitHub 처럼 로그인이 필요한 사이트는 iframe 대신 안내와 "앱 브라우저로", "Chrome" 버튼(`web-tile-open.ts`). 12:52 빌드 완료, 릴리즈 미반영, 커밋 전
+- 가벼운 오픈소스 브라우저 교체는 하지 않음: 화면 없는 엔진이라 로그인이 안 되고, Electron 에 이미 Chromium 이 있어 메모리가 오히려 늘며, 내려받기 허락이 필요
+- 양방향 릴레이 프로토타입: `~/projects/_out/dudu-ade/1211-새보드-흐름-가안/relay-prototype.html` (보드 3종, `#code|ux|strategy&demo` 로 자동 재생). 사용자 확인 뒤 앱 구현 예정(노드를 보드의 기존 터미널에 연결)
+
+## 25. 1214 저녁: 릴레이를 "노드 = 보드의 터미널" 방식으로 다시 구현 (시안 relay-prototype.html 컨펌)
+
+- 데이터: `BoardRelay.nodes[]`(cardKey 로 보드 터미널에 연결, conductor 가 헤드), `edges[]`. 옛 steps 방식 릴레이는 `validRelay` 가 버림(다시 만들어야 함)
+- 실행: ▶ 실행(목표) 또는 헤드 터미널에 직접 상의 후 "시작해줘". 헤드가 next.json `{node, ask}` 를 쓰면 노드의 기존 터미널로 보냄(`relay-actions.ts handOut`). 연결 안 된 노드만 새 창을 열고 나타나면 자동 연결(pendingTab, `bindPending`)
+- 헤드 알림: 만들 때와 노드, 역할, 관계가 바뀌면 "헤드에 알리기"(`relay-head.ts processPrompt`, told 지문 비교)
+- 연결 관계: 흐름의 선 = 두 터미널 사이 보드 연결선(BoardLink). 새 선은 역할 보고 자동 정의(`relay-process.ts autoRelation`), 팝오버에서 BoardLinkEditor 로 수정과 적용. 보드에서 그린 선도 흐름에 나옴
+- 화면: 노드 카드(진행 상태 한 줄, 터미널 이동 아이콘, 산출물 아이콘) `RelayNodeCard.tsx`, 노드 옆 팝오버 `RelayPopover.tsx`(설정 더 보기 `RelayNodeSettings.tsx`: 터미널 연결, 새 터미널 위치와 모델, /model, 역할, 범위, 아이콘), 만들기 창 `RelayDialog.tsx`
+- 산출물: 카드 산출물 + 결과 md + 에이전트가 고친 코드(`node-outputs.ts`). 코드는 `openInExternalEditor`(code 기본, cursor 선택)
+- RelayNodeEditor.tsx 삭제. 가이드 버전 2026-12-14e
+- 남은 것: 보드 템플릿(앱 코드, UX, 전략)에 기본 프로세스 자동 넣기는 아직 안 함

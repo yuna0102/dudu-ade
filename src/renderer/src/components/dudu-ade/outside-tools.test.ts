@@ -21,12 +21,12 @@ describe('outside tools', () => {
   it('starts every template but free with the teamwork cards, in their own area', () => {
     const kinds = (kind: Parameters<typeof templatePlan>[0]) =>
       templatePlan(kind).pieces.map((p) => p.note.kind)
-    expect(kinds('code')).toEqual(expect.arrayContaining(['decisions', 'tools', 'shared']))
+    expect(kinds('code')).toEqual(expect.arrayContaining(['decisions', 'shared']))
     expect(kinds('design')).toEqual(expect.arrayContaining(['image', 'web', 'decisions']))
     expect(templatePlan('free').pieces.some((p) => p.note.kind === 'decisions')).toBe(false)
     const plan = templatePlan('code')
     const area = plan.areas.at(-1)!
-    for (const piece of plan.pieces.filter((p) => p.note.kind === 'tools')) {
+    for (const piece of plan.pieces.filter((p) => p.note.kind === 'decisions')) {
       expect(piece.at.x).toBeGreaterThanOrEqual(area.x)
       expect(piece.at.y + piece.at.h).toBeLessThanOrEqual(area.y + area.h)
     }
