@@ -33,13 +33,33 @@ describe('agent instructions', () => {
     expect(files.some((f) => f.path.includes('.claude-personal'))).toBe(false)
   })
 
-  it('reads skill descriptions from SKILL.md frontmatter', async () => {
+  it('reads skill descriptions from SKILL.md frontmatter across Claude and Antigravity folders', async () => {
     mkdirSync(join(home, '.claude', 'skills', 'demo'), { recursive: true })
     writeFileSync(
       join(home, '.claude', 'skills', 'demo', 'SKILL.md'),
       '---\nname: demo\ndescription: 시험용\n---\n'
     )
-    const skills = await listSkillFiles(home)
-    expect(skills).toEqual([expect.objectContaining({ label: 'demo', description: '시험용' })])
+    mkdirSync(join(home, '.gemini', 'config', 'skills', 'agy-only'), { recursive: true })
+    writeFileSync(
+      join(home, '.gemini', 'config', 'skills', 'agy-only', 'SKILL.md'),
+      '---\nname: agy-only\ndescription: Antigravity 전용 스킬\n---\n'
+    )
+    const workspace = join(home, 'ws')
+    mkdirSync(join(workspace, '.agents', 'skills', 'demo'), { recursive: true })
+    writeFileSync(
+      join(workspace, '.agents', 'skills', 'demo', 'SKILL.md'),
+      '---\nname: demo\ndescription: 중복 이름은 건너뜀\n---\n'
+    )
+    mkdirSync(join(workspace, '.agents', 'skills', 'ws-skill'), { recursive: true })
+    writeFileSync(
+      join(workspace, '.agents', 'skills', 'ws-skill', 'SKILL.md'),
+      '---\nname: ws-skill\ndescription: 프로젝트 공유 스킬\n---\n'
+    )
+    const skills = await listSkillFiles(home, [workspace])
+    expect(skills).toEqual([
+      expect.objectContaining({ label: 'agy-only', description: 'Antigravity 전용 스킬' }),
+      expect.objectContaining({ label: 'demo', description: '시험용' }),
+      expect.objectContaining({ label: 'ws-skill', description: '프로젝트 공유 스킬' })
+    ])
   })
 })

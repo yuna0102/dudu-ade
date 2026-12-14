@@ -17,6 +17,7 @@ import { AgentStatusChip } from './BoardAgentBadges'
 import { ModelChip } from './ModelChip'
 import { BoardCardFrame } from './BoardCardFrame'
 import { BoardCardLabel } from './BoardCardLabel'
+import { EditableCardTitle } from './EditableCardTitle'
 import { BoardChatLive, CHAT_RAIL_MIN_WIDTH } from './BoardChatLive'
 import type { BoardCardChange } from './use-board-card-drag'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
@@ -65,18 +66,25 @@ export async function clickThroughToTerminal(
   fire('click')
 }
 
+const GENERIC_TERMINAL_TITLE = /^(?:Terminal\s+\d+|zsh|bash|fish|sh|antigravity|agy)$/i
+
 /** A window's title without the status mark an agent puts in front of it. */
 export function boardTerminalTitle(terminal: BoardTerminal): string {
-  const title = terminal.title?.replace(/^[^\p{L}\p{N}]+/u, '')
+  const title = terminal.title?.replace(/^[^\p{L}\p{N}]+/u, '').trim()
   return title || terminal.branch || terminal.handle
 }
 
-/** The role name when the window has one; an agent can rewrite its title at any time. */
+/** The role name when the window has one; a generic "Terminal N" still yields to a real session title (e.g. /rename). */
 export function cardDisplayTitle(
   terminal: BoardTerminal,
   names: Readonly<Record<string, string>> | undefined
 ): string {
-  return names?.[terminal.key] ?? boardTerminalTitle(terminal)
+  const saved = names?.[terminal.key]
+  const live = boardTerminalTitle(terminal)
+  if (saved && (!GENERIC_TERMINAL_TITLE.test(saved) || GENERIC_TERMINAL_TITLE.test(live))) {
+    return saved
+  }
+  return live
 }
 
 export const BoardTerminalCard = memo(function BoardTerminalCard({
@@ -113,7 +121,23 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
 }): React.JSX.Element {
   const removeCard = useDuduAdeStore((s) => s.removeCard)
   const setCards = useDuduAdeStore((s) => s.setCards)
+  const updateBoard = useDuduAdeStore((s) => s.updateBoard)
   const closePanel = useDuduAdeStore((s) => s.closePanel)
+  const savedName = useDuduAdeStore((s) => s.board.names?.[terminal.key])
+  const renameTerminal = (next: string | undefined): void => {
+    updateBoard((board) => {
+      const names = { ...board.names }
+      if (next) {
+        names[terminal.key] = next
+      } else {
+        delete names[terminal.key]
+      }
+      return { names }
+    })
+    if (!terminal.chat) {
+      useAppStore.getState().setTabCustomTitle(terminal.tabId, next ?? null)
+    }
+  }
   const live = terminal.ptyId !== null && terminal.connected
   const bodyRef = useRef<HTMLDivElement>(null)
   useUnscaledTerminalMouse(bodyRef)
@@ -162,7 +186,9 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
           <SquareTerminal className="size-3.5 shrink-0 text-muted-foreground" />
         )
       }
-      title={displayTitle}
+      title={
+        <EditableCardTitle value={savedName} fallback={displayTitle} onSave={renameTerminal} />
+      }
       subtitle={workspaceName}
       badges={
         <div className="flex shrink-0 items-center gap-1">

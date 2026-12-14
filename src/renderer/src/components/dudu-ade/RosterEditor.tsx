@@ -1,5 +1,6 @@
 import { Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useAntigravityModels } from './antigravity-models'
 import type { SlotAgent } from './board-templates'
 import { MODEL_NAME, RELAY_ROSTER, type RelayMember } from './relay'
 
@@ -26,10 +27,18 @@ export function RosterEditor({
   roster: RelayMember[]
   onChange: (next: RelayMember[]) => void
 }): React.JSX.Element {
+  const agyModels = useAntigravityModels(true)
   const update = (index: number, patch: Partial<RelayMember>): void =>
     onChange(roster.map((m, at) => (at === index ? { ...m, ...patch } : m)))
   return (
     <div className="flex flex-col gap-1.5 rounded-lg border border-border p-2">
+      <datalist id="dudu-ade-agy-models">
+        {agyModels.map((entry) => (
+          <option key={entry.id} value={entry.id}>
+            {entry.label}
+          </option>
+        ))}
+      </datalist>
       <div className="grid grid-cols-[1fr_88px_96px_2fr_24px] gap-1 text-2xs text-muted-foreground">
         <span>이름</span>
         <span>실행 AI</span>
@@ -63,8 +72,14 @@ export function RosterEditor({
           </select>
           <input
             value={member.model}
-            disabled={member.agent !== 'claude'}
-            placeholder={member.agent === 'claude' ? 'opus' : '기본 모델'}
+            list={member.agent === 'antigravity' ? 'dudu-ade-agy-models' : undefined}
+            placeholder={
+              member.agent === 'claude'
+                ? 'opus'
+                : member.agent === 'antigravity'
+                  ? '기본 또는 pro, flash'
+                  : '기본 모델'
+            }
             onChange={(e) =>
               MODEL_NAME.test(e.target.value) && update(index, { model: e.target.value })
             }

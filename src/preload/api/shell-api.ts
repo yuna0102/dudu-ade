@@ -14,6 +14,7 @@ import type {
   BoardMarkdownRead,
   BoardMarkdownWrite,
   AgentInstructionFile,
+  AgentModelOption,
   AgentToolStatus,
   RecentMarkdown,
   TerminalAgentModel,
@@ -101,6 +102,8 @@ export type ShellApi = {
   duduAdeAgentInstructions?: () => Promise<AgentInstructionFile[]>
   duduAdeAgentSkills?: () => Promise<AgentInstructionFile[]>
   duduAdeAgentTools?: () => Promise<AgentToolStatus[]>
+  /** Available Antigravity (`agy`) models discovered from the CLI, or tier aliases as fallback. */
+  duduAdeAntigravityModels?: () => Promise<AgentModelOption[]>
   duduAdeReadInstruction?: (path: string) => Promise<BoardMarkdownRead>
   duduAdeWriteInstruction?: (args: {
     path: string

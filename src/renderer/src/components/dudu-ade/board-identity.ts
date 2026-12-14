@@ -16,6 +16,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** A card key unnamed and dead this long is forgotten; named ones wait for their window to come back. */
 export const DEAD_CARD_TTL_MS = 30 * DAY_MS
 
+const GENERIC_NAME = /^Terminal\s+\d+$/i
+
 /** A title without the status mark an agent puts in front of it ("◑ 헤드" is 헤드). */
 export function stripStatusMark(title: string | null | undefined): string | null {
   return title?.replace(/^[^\p{L}\p{N}]+/u, '').trim() || null
@@ -166,9 +168,14 @@ export function recordIdentities(
       names = { ...names, [card.key]: other }
       changed = true
     } else if (card.name && names?.[card.key] !== card.name) {
-      // A title the agent wrote must not replace the role name the desk gave; only the desk corrects a name.
-      if (names?.[card.key] === undefined || card.fromDesk) {
-        if (card.fromDesk && names?.[card.key] !== undefined) {
+      // A title the agent wrote must not replace the role name the desk gave; a generic "Terminal N" may still be replaced.
+      const existing = names?.[card.key]
+      if (
+        existing === undefined ||
+        card.fromDesk ||
+        (GENERIC_NAME.test(existing) && !GENERIC_NAME.test(card.name))
+      ) {
+        if (card.fromDesk && existing !== undefined) {
           corrected.push({ key: card.key, name: card.name })
         }
         names = { ...names, [card.key]: card.name }

@@ -7,6 +7,8 @@ import {
   effortFromCommand,
   envValue,
   lastAssistantModel,
+  modelFlagFromCommand,
+  parseAgentProcesses,
   parseClaudeProcesses
 } from './terminal-agent-models'
 
@@ -46,5 +48,28 @@ describe('terminal agent models', () => {
     ].join('\n')
     expect(lastAssistantModel(tail)).toBe('claude-fable-5-1')
     expect(lastAssistantModel('{"type":"user"}')).toBeNull()
+  })
+
+  it('detects interactive agy, codex and grok processes while skipping headless agy subcommands', () => {
+    const ps = [
+      '  201 /Users/me/.local/bin/agy --model pro --effort high',
+      '  202 /Users/me/.local/bin/agy usage --json',
+      '  203 /Users/me/.local/bin/agy models',
+      '  204 /Users/me/.local/bin/agy -p "/usage" --output-format json',
+      '  205 /opt/homebrew/bin/codex --model gpt-5.4',
+      '  206 grok',
+      '  207 claude -n head --model fable',
+      '  208 /Users/me/.local/bin/agy "fix login bug with -m fake"'
+    ].join('\n')
+    expect(parseAgentProcesses(ps).map((entry) => [entry.pid, entry.agent])).toEqual([
+      [201, 'antigravity'],
+      [205, 'codex'],
+      [206, 'grok'],
+      [207, 'claude'],
+      [208, 'antigravity']
+    ])
+    expect(effortFromCommand('/Users/me/.local/bin/agy --model pro --effort xhigh')).toBe('xhigh')
+    expect(modelFlagFromCommand('/Users/me/.local/bin/agy --model pro "fix -m fake"')).toBe('pro')
+    expect(modelFlagFromCommand('/Users/me/.local/bin/agy "fix -m fake --model nope"')).toBeNull()
   })
 })

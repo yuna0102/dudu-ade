@@ -15,7 +15,7 @@ export function RelaySkills({
   work: string
   used: string[]
   terminal: BoardTerminal | undefined
-  /** Only Claude windows run skills. */
+  /** Claude and Antigravity windows run skills. */
   canSend: boolean
 }): React.JSX.Element {
   const [skills, setSkills] = useState<SkillEntry[]>([])
@@ -57,7 +57,7 @@ export function RelaySkills({
               title={
                 canSend
                   ? `${skill.description}\n누르면 이 창에 이 스킬을 쓰라고 보냅니다`
-                  : '스킬은 Claude 창에서만 씁니다'
+                  : '스킬은 Claude 와 Antigravity 창에서 씁니다'
               }
               className="flex items-center gap-0.5 rounded-full border border-dashed border-primary/50 px-1.5 hover:bg-primary/10 disabled:opacity-50"
             >

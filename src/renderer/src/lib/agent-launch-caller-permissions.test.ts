@@ -53,7 +53,7 @@ const CODEX_BYPASS = '--dangerously-bypass-approvals-and-sandbox'
 const BYPASS_BY_AGENT: readonly [TuiAgent, string, string][] = [
   ['codex', 'argv', CODEX_BYPASS],
   ['claude', 'argv', '--dangerously-skip-permissions'],
-  ['gemini', 'flag-prompt-interactive', '--yolo'],
+  ['antigravity', 'flag-prompt-interactive', '--dangerously-skip-permissions'],
   ['copilot', 'flag-interactive', '--yolo'],
   ['hermes', 'hermes-query', '--yolo'],
   ['amp', 'stdin-after-start', '--dangerously-allow-all']
@@ -88,6 +88,14 @@ describe('agent launch caller arguments and permission bypass', () => {
       expect(queuedStartupCommand(store)).not.toContain(bypassFlag)
     }
   )
+
+  it('opens a gemini request as antigravity (agy), since the gemini CLI is unsupported here', async () => {
+    const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
+
+    launchAgentInNewTab({ requestId: 'request-g', agent: 'gemini', worktreeId: 'wt-1' })
+
+    expect(queuedStartupCommand(store)).toMatch(/^agy\b/)
+  })
 
   it('launches without any arguments when a caller passes agentArgs as null', async () => {
     const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')

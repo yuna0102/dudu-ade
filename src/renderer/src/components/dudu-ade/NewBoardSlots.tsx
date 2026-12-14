@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { useAntigravityModels } from './antigravity-models'
 import { CLAUDE_MODELS, SLOT_AGENT_LABEL, type SlotChoice } from './board-create'
 import type { SlotAgent, TemplatePlan, TemplateWorktree } from './board-templates'
 import type { LiveWindow } from './dudu-ade-store-types'
@@ -41,6 +42,7 @@ export function NewBoardSlots({
   onRename?: (index: number, role: string) => void
 }): React.JSX.Element {
   const slots = plan.slots ?? []
+  const agyModels = useAntigravityModels(slots.length > 0)
   if (slots.length === 0) {
     return (
       <div className="rounded-lg border border-border p-3 text-xs text-muted-foreground">
@@ -165,6 +167,22 @@ export function NewBoardSlots({
                       {CLAUDE_MODELS.map((model) => (
                         <option key={model} value={model}>
                           {model}
+                        </option>
+                      ))}
+                    </select>
+                  ) : choice.agent === 'antigravity' ? (
+                    <select
+                      className={cn(SELECT, 'max-w-44')}
+                      value={choice.model}
+                      aria-label="모델"
+                      onChange={(event) =>
+                        onChange(index, { ...choice, model: event.target.value })
+                      }
+                    >
+                      <option value="">기본 모델</option>
+                      {agyModels.map((model) => (
+                        <option key={model.id} value={model.id}>
+                          {model.label}
                         </option>
                       ))}
                     </select>

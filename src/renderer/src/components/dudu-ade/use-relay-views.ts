@@ -34,8 +34,9 @@ export function useRelayViews(
     for (const node of relay.nodes) {
       const terminal = node.cardKey ? terminals.find((t) => t.key === node.cardKey) : undefined
       const paneKey = terminal ? paneKeyOf(terminal) : undefined
-      const model = paneKey ? models[paneKey]?.model : null
-      const agent = nodeAgent(node, model)
+      const modelInfo = paneKey ? models[paneKey] : undefined
+      const model = modelInfo?.model ?? null
+      const agent = nodeAgent(node, modelInfo)
       views.set(node.id, {
         node,
         terminal,
@@ -45,10 +46,10 @@ export function useRelayViews(
           node.conductor ? DEFAULT_ICON.conductor : DEFAULT_ICON.node
         ),
         tone: TONE[agent] ?? TONE.claude,
-        // Gemini and Codex windows do not report a model name; the node's AI stands in for it.
+        // Fall back to the node's configured AI label when a running window has not reported a specific model.
         model:
           model ?? (terminal ? memberLabel(node.member) : `${memberLabel(node.member)} (새 창)`),
-        usage: usageFor(agent, limits),
+        usage: usageFor(agent, limits, model),
         conflicts: clashes
           .filter((c) => c.a === node.id || c.b === node.id)
           .map((c) => relay.nodes.find((n) => n.id === (c.a === node.id ? c.b : c.a))?.role ?? ''),

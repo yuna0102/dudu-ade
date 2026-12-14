@@ -6,7 +6,7 @@ import { conflictItems, fileConflicts } from './relay-conflicts'
 import { evidenceItems, parseEvidence } from './relay-evidence'
 import { statusLine } from './relay-process'
 import { stuckNodes } from './relay-resume'
-import { isLimited, usageFor } from './relay-usage'
+import { isLimited, nodeAgent, usageFor } from './relay-usage'
 
 const relay: BoardRelay = {
   id: 'r1',
@@ -110,6 +110,54 @@ describe('stage 2 and 3 additions', () => {
     expect(usageFor('claude', limits)).toMatchObject({ percent: 100 })
     expect(isLimited(usageFor('claude', limits))).toBe(true)
     expect(usageFor('codex', limits)).toBeNull()
+
+    const agyLimits = {
+      antigravity: {
+        session: null,
+        weekly: null,
+        buckets: [
+          {
+            name: 'Gemini Pro',
+            group: 'Gemini Pro',
+            usedPercent: 80,
+            windowMinutes: 10_080,
+            resetsAt: null,
+            resetDescription: '금요일'
+          },
+          {
+            name: 'Gemini Flash',
+            group: 'Gemini Flash',
+            usedPercent: 100,
+            windowMinutes: 300,
+            resetsAt: null,
+            resetDescription: '1시간 후'
+          },
+          {
+            name: 'Gemini Flash Lite',
+            group: 'Gemini Flash Lite',
+            usedPercent: 15,
+            windowMinutes: 300,
+            resetsAt: null,
+            resetDescription: '1시간 후'
+          }
+        ]
+      }
+    } as never
+    expect(usageFor('antigravity', agyLimits, 'gemini-3.7-flash')).toMatchObject({
+      percent: 100,
+      limited: true
+    })
+    expect(usageFor('antigravity', agyLimits, 'flash_lite')).toMatchObject({
+      percent: 15,
+      limited: false
+    })
+    // A specific model with no matching pool must not inherit an exhausted Flash pool.
+    expect(usageFor('antigravity', agyLimits, 'gemini-4-carbon')).toBeNull()
+    // Unknown/generic model falls back to the tightest pool.
+    expect(usageFor('antigravity', agyLimits)).toMatchObject({ percent: 100, limited: true })
+    expect(nodeAgent({ member: 'opus' }, { agent: 'antigravity', model: 'Antigravity' })).toBe(
+      'antigravity'
+    )
   })
 })
 

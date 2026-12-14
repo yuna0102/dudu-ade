@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { providerOf } from './AgentControls'
+import { ANTIGRAVITY_EFFORTS, agentOfModel, useAntigravityModels } from './antigravity-models'
 import { paneKeyOf } from './board-agent-labels'
 import { sendToCard } from './board-link-send'
 import type { BoardTerminal } from './board-terminal-listing'
@@ -45,8 +45,13 @@ export function RelayNodeSettings({
   const [place, setPlace] = useState(relay.worktreeId)
   const [member, setMember] = useState(node.member)
   const [name, setName] = useState(node.role)
-  const model = terminal ? models[paneKeyOf(terminal)]?.model : null
-  const claude = providerOf(model) === 'claude'
+  const info = terminal ? models[paneKeyOf(terminal)] : undefined
+  const model = info?.model ?? null
+  const known = Boolean(info?.model || info?.agent)
+  const provider = known ? agentOfModel(info) : null
+  const claude = provider === 'claude'
+  const antigravity = provider === 'antigravity'
+  const agyModels = useAntigravityModels(antigravity)
   const holder = (key: string): RelayNode | undefined =>
     relay.nodes.find((n) => n.cardKey === key && n.id !== node.id)
 
@@ -123,7 +128,7 @@ export function RelayNodeSettings({
         <label className="flex flex-col gap-1">
           <span className="text-2xs text-muted-foreground">
             모델{' '}
-            {claude
+            {claude || antigravity
               ? '(바꾸면 터미널에 /model 이 들어갑니다)'
               : '(다른 AI 는 새 터미널을 열어 바꿉니다)'}
           </span>
@@ -139,6 +144,45 @@ export function RelayNodeSettings({
                 </option>
               ))}
             </select>
+          ) : antigravity ? (
+            <div className="flex flex-col gap-1.5">
+              <select
+                value={
+                  agyModels.find(
+                    (m) =>
+                      model?.toLowerCase() === m.id.toLowerCase() ||
+                      model?.toLowerCase() === m.label.toLowerCase()
+                  )?.id ?? ''
+                }
+                onChange={(e) =>
+                  e.target.value && void sendToCard(terminal, `/model ${e.target.value}`)
+                }
+                className={field}
+              >
+                <option value="">{model ? `현재: ${model}` : '모델 고르기'}</option>
+                {agyModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-2xs text-muted-foreground">노력</span>
+                {ANTIGRAVITY_EFFORTS.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() => void sendToCard(terminal, `/effort ${level}`)}
+                    className={cn(
+                      'rounded border border-border px-1.5 text-2xs hover:bg-muted',
+                      info?.effort === level && 'border-primary text-primary'
+                    )}
+                  >
+                    {level}
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : (
             <span className="text-muted-foreground">{model ?? '확인 중'}</span>
           )}

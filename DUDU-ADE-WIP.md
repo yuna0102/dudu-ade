@@ -284,3 +284,14 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 - 3단계: 증거 묶음(relay-evidence.ts, 결과 파일 형식 고정), 사람 확인 필요와 높은 위험도를 받은편지함으로, 리뷰 상한, 파일 겹침 경고(relay-conflicts.ts), 검증자와 관찰 노드 프리셋, 추가 메뉴 검색, 서브에이전트 부모 표시, 가이드 2026-12-14f
 - Gemini CLI 개인 로그인 중단으로 모든 gemini 실행을 antigravity(agy)로(launch-agent-in-new-tab.ts)
 - 못 한 것: 노드별 토큰 비용(앱에 데이터 없음, 계정 사용률로 대체), 서브에이전트 개별 정지, 웹 타일 로그인 분할 보기
+
+## 28. 1214 Antigravity(Gemini) 통합과 멀티에이전트 모델 간 상호작용 보완
+
+- 에이전트/모델 감지: `terminal-agent-models.ts` 가 Claude 뿐 아니라 `agy`(Antigravity), `codex`, `grok` 프로세스와 `--model`, `--effort`, `--conversation` 인자, `~/.gemini/antigravity-cli/settings.json` 기본 모델을 함께 읽고, `use-board-terminals.ts` 가 Orca 런타임의 `agentStatusByPaneKey`, `paneForegroundAgentByPaneKey` 로 보조 병합. `TerminalAgentModel.agent` 선택 필드 추가
+- Antigravity 모델 목록과 인플레이스 전환: 메인 `antigravity-models.ts` 가 `agy models` 로 모델 목록 조회(5분 캐시, 기본 별칭 폴백), `ModelChip.tsx`, `RelayNodeSettings.tsx` 에서 Antigravity 창도 `/model`, `/effort`, `/mode` 전환 지원. `board-agent-labels.ts` 에 Gemini/Codex 뱃지 색과 짧은 이름 추가
+- 사용량 표시와 한도 관리: `AgentControls.tsx` 가 `agentOfModel` 로 공급자를 정확히 판별해 Antigravity 창에 Claude 사용량이 잘못 뜨던 문제 수정, `buckets` 풀별 사용률 표시, `/usage`, `/compact`, `/model`, `/title on` 명령과 사용량 새로 고침 추가. `AgentsPanel.tsx` 대시보드에도 풀별 막대, 새로 고침, 창별 에이전트 뱃지 표시. `relay-usage.ts` 가 Antigravity 풀별 버킷을 반영
+- 창 실행, 넘기기, 새 보드, 로스터: `launch-agent-window.ts` 가 `agy` 에 `--model`, `--effort` 전달. `HandoffDialog.tsx`, `handoff-actions.ts`, `NewBoardSlots.tsx`, `RosterEditor.tsx` 에서 Antigravity 모델/노력 선택 해제
+- 크로스 모델 릴레이, 스킬, 공유 지침, 헤드리스 폴백: `relay-actions.ts`, `RelayPopover.tsx`, `RelaySkills.tsx` 에서 Antigravity 창도 스킬 추천/전송과 보드 전송 애니메이션(`fromHandle`) 지원. `agent-instructions.ts` 가 `~/.gemini/config/skills`, `.agents/skills` 스킬도 탐색. `SharedInstructionsBody.tsx` 에 Antigravity 의 `AGENTS.md` 직접 읽기 상태 반영. `claude-headless.ts` 에 Claude 미설치/실패 시 `agy -p --json-schema` 폴백 추가
+- 터미널 제목과 `/rename`: `BoardTerminalCard.tsx` 제목을 `EditableCardTitle` 로 두 번 눌러 수정(보드 이름과 탭 제목 동시 반영), `cardDisplayTitle` 과 `board-identity.ts` 가 기본 `Terminal N` 이름 대신 실제 세션 제목을 우선 표시, Antigravity `AgentControls` 에 `/title on` 동기화 항목 추가
+- GitHub `yuna0102/dudu-ade` 기본 브랜치를 `dudu-ade` 에서 `main` 으로 변경
+- 검증: 타입체크(`run-typecheck-projects-in-parallel.mjs`), oxlint(275개 파일 0 오류), Vitest 95개 파일 555개 통과

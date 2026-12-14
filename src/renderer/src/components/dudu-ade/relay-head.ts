@@ -15,14 +15,29 @@ import {
 import { autoRelation, linkOf, relayEdges, relayRelations } from './relay-process'
 import { relayNow, setRelay, store, terminalOf } from './relay-store'
 
-/** A node's window as the head reads it: its name and model. */
+/** A node's window as the head reads it: its name, AI provider and model. */
 function windowOf(node: RelayNode, terminals: readonly BoardTerminal[]): string {
   const terminal = terminalOf(node, terminals)
   if (!terminal) {
     return `터미널 없음(새로 열면 ${memberLabel(node.member)})`
   }
-  const model = store().terminalModels[paneKeyOf(terminal)]?.model
-  return `${cardDisplayTitle(terminal, store().board.names)} 터미널${model ? `, ${model}` : ''}`
+  const info = store().terminalModels[paneKeyOf(terminal)]
+  const model = info?.model
+  const agentTag =
+    info?.agent === 'antigravity'
+      ? 'Antigravity'
+      : info?.agent === 'codex'
+        ? 'Codex'
+        : info?.agent === 'grok'
+          ? 'Grok'
+          : ''
+  const detail = [
+    agentTag && model?.toLowerCase() !== agentTag.toLowerCase() ? agentTag : '',
+    model ?? ''
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return `${cardDisplayTitle(terminal, store().board.names)} 터미널${detail ? `, ${detail}` : ''}`
 }
 
 /** Every line between two terminals gets a board link carrying its relation, filled in automatically. */

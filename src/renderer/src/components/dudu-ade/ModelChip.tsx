@@ -9,24 +9,29 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import type { TerminalAgentModel } from '../../../../shared/dudu-ade-terminal-models'
-import { providerOf } from './AgentControls'
+import {
+  ANTIGRAVITY_EFFORTS,
+  ANTIGRAVITY_MODES,
+  agentOfModel,
+  useAntigravityModels
+} from './antigravity-models'
 import { ModelBadge } from './BoardAgentBadges'
 import { afterMenuCloses } from './after-menu'
 import { sendToCard } from './board-link-send'
 import type { BoardTerminal } from './board-terminal-listing'
 import { useDuduAdeStore } from './dudu-ade-store'
 
-const MODELS: { name: string; hint: string }[] = [
+const CLAUDE_MODELS: { name: string; hint: string }[] = [
   { name: 'fable', hint: '설계, 태스크 분해' },
   { name: 'opus', hint: '구현, 최종 승인' },
   { name: 'sonnet', hint: '일반 수정' },
   { name: 'haiku', hint: '단순 반복, 빠른 답' }
 ]
-const EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const
+const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const
 
 /**
- * The model a window runs on, always in its header. A Claude Code window switches model and effort in place;
- * for any window the menu leads to handing the work to another AI.
+ * The model a window runs on, always in its header. Claude Code and Antigravity (Gemini) windows switch model and
+ * effort in place; for any window the menu leads to handing the work to another AI.
  */
 export function ModelChip({
   terminal,
@@ -35,8 +40,12 @@ export function ModelChip({
   terminal: BoardTerminal
   model: TerminalAgentModel | undefined
 }): React.JSX.Element {
-  // Slash commands only go to a window known to run Claude Code; a plain shell would run them as commands.
-  const claude = !!model?.model && providerOf(model.model) === 'claude'
+  const known = Boolean(model?.model || model?.agent)
+  const provider = agentOfModel(model)
+  // Slash commands only go to a window known to run Claude Code or Antigravity; a plain shell would run them as commands.
+  const claude = known && provider === 'claude'
+  const antigravity = known && provider === 'antigravity'
+  const agyModels = useAntigravityModels(antigravity)
   const send = (command: string): void => {
     void sendToCard(terminal, command)
   }
@@ -59,13 +68,13 @@ export function ModelChip({
           <ChevronDown className="size-3 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-60">
+      <DropdownMenuContent align="start" className="w-64">
         <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">
           이 창에서 바로 바꾸기
         </DropdownMenuLabel>
         {claude ? (
           <>
-            {MODELS.map((entry) => (
+            {CLAUDE_MODELS.map((entry) => (
               <DropdownMenuItem key={entry.name} onSelect={() => send(`/model ${entry.name}`)}>
                 <span className={cn(current.includes(entry.name) && 'font-semibold text-primary')}>
                   {entry.name}
@@ -75,7 +84,7 @@ export function ModelChip({
             ))}
             <div className="flex items-center gap-1 px-2 py-1.5">
               <span className="mr-1 text-2xs text-muted-foreground">노력</span>
-              {EFFORTS.map((level) => (
+              {CLAUDE_EFFORTS.map((level) => (
                 <button
                   key={level}
                   type="button"
@@ -90,9 +99,60 @@ export function ModelChip({
               ))}
             </div>
           </>
+        ) : antigravity ? (
+          <>
+            {agyModels.slice(0, 8).map((entry) => {
+              const active =
+                current === entry.id.toLowerCase() || current === entry.label.toLowerCase()
+              return (
+                <DropdownMenuItem key={entry.id} onSelect={() => send(`/model ${entry.id}`)}>
+                  <span className={cn('truncate', active && 'font-semibold text-primary')}>
+                    {entry.label}
+                  </span>
+                  {entry.hint ? (
+                    <span className="ml-auto shrink-0 text-2xs text-muted-foreground">
+                      {entry.hint}
+                    </span>
+                  ) : null}
+                </DropdownMenuItem>
+              )
+            })}
+            <DropdownMenuItem onSelect={() => send('/model')}>
+              <span className="text-2xs text-muted-foreground">모델 선택기 열기 (/model)</span>
+            </DropdownMenuItem>
+            <div className="flex flex-wrap items-center gap-1 px-2 py-1.5">
+              <span className="mr-1 text-2xs text-muted-foreground">노력</span>
+              {ANTIGRAVITY_EFFORTS.map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  onClick={() => send(`/effort ${level}`)}
+                  className={cn(
+                    'rounded border border-border px-1.5 text-2xs hover:bg-muted',
+                    model?.effort === level && 'border-primary text-primary'
+                  )}
+                >
+                  {level}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1 px-2 pb-1.5">
+              <span className="mr-1 text-2xs text-muted-foreground">모드</span>
+              {ANTIGRAVITY_MODES.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => send(`/mode ${mode.id}`)}
+                  className="rounded border border-border px-1.5 text-2xs hover:bg-muted"
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+          </>
         ) : (
           <DropdownMenuItem disabled className="text-2xs">
-            {model?.model
+            {known
               ? '이 AI 는 창 안에서 모델을 바꿀 수 없습니다'
               : '에이전트가 실행되면 모델이 표시됩니다'}
           </DropdownMenuItem>
