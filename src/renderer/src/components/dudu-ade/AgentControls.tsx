@@ -6,9 +6,6 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
@@ -17,9 +14,6 @@ import type { TerminalAgentModel } from '../../../../shared/dudu-ade-terminal-mo
 import { AGENT_CONTROLS_COPY as COPY } from './agents-copy'
 import { sendToCard } from './board-link-send'
 import type { BoardTerminal } from './board-terminal-listing'
-
-const MODELS = ['opus', 'sonnet', 'haiku', 'fable'] as const
-const EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const
 
 type Provider = 'claude' | 'codex' | 'antigravity' | 'grok'
 
@@ -55,7 +49,7 @@ export function limitsLine(limits: ProviderRateLimits | null | undefined): strin
 export const limitsOf = (state: RateLimitState, provider: Provider): ProviderRateLimits | null =>
   state[provider]
 
-/** Card header menu: change model or effort, show usage and cost, compact. Each item types the agent's own command. */
+/** Card header menu: usage and cost, compact (model and effort moved to the model chip). Each item types the agent's own command. */
 export function AgentControls({
   terminal,
   model
@@ -66,7 +60,7 @@ export function AgentControls({
   const provider = providerOf(model?.model)
   const limits = useAppStore((s) => limitsOf(s.rateLimits, provider))
   // Slash commands below are Claude Code's; other agents get only the usage line.
-  const claude = provider === 'claude'
+  const claude = provider === 'claude' && !!model?.model
   const send = (command: string): void => {
     void sendToCard(terminal, command)
   }
@@ -92,26 +86,6 @@ export function AgentControls({
         <DropdownMenuSeparator />
         {claude ? (
           <>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{COPY.changeModel}</DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                {MODELS.map((name) => (
-                  <DropdownMenuItem key={name} onSelect={() => send(`/model ${name}`)}>
-                    {name}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{COPY.changeEffort}</DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                {EFFORTS.map((level) => (
-                  <DropdownMenuItem key={level} onSelect={() => send(`/effort ${level}`)}>
-                    {level}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
             <DropdownMenuItem onSelect={() => send('/usage')}>{COPY.usage}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => send('/cost')}>{COPY.cost}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => send('/compact')}>{COPY.compact}</DropdownMenuItem>

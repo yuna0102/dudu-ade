@@ -8,6 +8,7 @@ import {
 } from './board-layout-autosave'
 import type { CardIdentity } from './board-identity'
 import {
+  EMPTY_LAYOUT_FILE,
   layoutFileContent,
   layoutFileText,
   parseLayoutFile,
@@ -58,6 +59,10 @@ export function useBoardLayoutFiles(args: {
     const seed = buildLayoutSeed(store.board, now.identities, now.providerIds, new Date(), windows)
     const liveNames = new Set(now.identities.flatMap((card) => (card.name ? [card.name] : [])))
     const file = previous.current ?? parseLayoutFile(now.layoutText)
+    // A file that exists but cannot be read holds other boards; writing now would replace them with this one.
+    if (!previous.current && now.layoutText && file === EMPTY_LAYOUT_FILE) {
+      return null
+    }
     const ids = store.workspaces.boards.map((entry) => entry.id)
     const merged = mergeWithPrevious(seed, seedOfBoard(file, store.board.id, ids[0]), liveNames)
     return layoutFileText(file, { id: store.board.id, seed: merged }, ids)

@@ -35,7 +35,10 @@ describe('agent instructions', () => {
 
   it('reads skill descriptions from SKILL.md frontmatter', async () => {
     mkdirSync(join(home, '.claude', 'skills', 'demo'), { recursive: true })
-    writeFileSync(join(home, '.claude', 'skills', 'demo', 'SKILL.md'), '---\nname: demo\ndescription: 시험용\n---\n')
+    writeFileSync(
+      join(home, '.claude', 'skills', 'demo', 'SKILL.md'),
+      '---\nname: demo\ndescription: 시험용\n---\n'
+    )
     const skills = await listSkillFiles(home)
     expect(skills).toEqual([expect.objectContaining({ label: 'demo', description: '시험용' })])
   })

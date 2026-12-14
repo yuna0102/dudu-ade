@@ -1,6 +1,7 @@
 import type { BoardKind, TemplatePlan, TemplateWorktree } from './board-templates'
 import type { FormAllow } from './asset-meta'
 import type { TerminalAgentModel } from '../../../../shared/dudu-ade-terminal-models'
+import type { AgentActivity } from '../../../../shared/dudu-ade-code-board'
 import type { CollectedAssetKind } from './asset-path-extraction'
 import type {
   BoardCardGeometry,
@@ -66,7 +67,19 @@ export type DuduAdeState = {
   terminalModels: Record<string, TerminalAgentModel>
   /** Named windows open now, for the new-board dialog's window picker. */
   liveWindows: LiveWindow[]
+  /** What each window and its sub-agents changed lately, by repository and branch (polled from the host). */
+  agentActivity: AgentActivity[]
+  setAgentActivity: (activity: AgentActivity[]) => void
+  /** The board as cards (canvas) or as its windows folded into an agent graph. */
+  boardView: 'canvas' | 'graph'
+  setBoardView: (view: 'canvas' | 'graph') => void
   setLiveWindows: (windows: LiveWindow[]) => void
+  /** The window whose work is being handed to another AI; the handoff dialog is open while set. */
+  handoffFrom: string | null
+  setHandoffFrom: (key: string | null) => void
+  /** Card key whose relay dialog is open. */
+  relayFrom: string | null
+  setRelayFrom: (key: string | null) => void
   openPanel: (panel: DuduAdePanel) => void
   openAgents: (tab: AgentsTab) => void
   closePanel: () => void

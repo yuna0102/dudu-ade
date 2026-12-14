@@ -12,8 +12,11 @@ const prCache = new Map<string, { at: number; prs: GitGraphPr[] }>()
 
 function run(command: string, args: string[], cwd: string, timeout: number): Promise<string> {
   return new Promise((resolvePromise, reject) => {
-    const child = execFile(command, args, { cwd, timeout, maxBuffer: 8 * 1024 * 1024 }, (error, out) =>
-      error ? reject(error) : resolvePromise(out)
+    const child = execFile(
+      command,
+      args,
+      { cwd, timeout, maxBuffer: 8 * 1024 * 1024 },
+      (error, out) => (error ? reject(error) : resolvePromise(out))
     )
     child.stdin?.end()
   })
@@ -66,7 +69,8 @@ export function parsePrs(raw: unknown): GitGraphPr[] {
         number: pr.number,
         branch: pr.headRefName,
         state: pr.state === 'MERGED' || pr.state === 'CLOSED' ? pr.state : 'OPEN',
-        review: typeof pr.reviewDecision === 'string' && pr.reviewDecision ? pr.reviewDecision : null,
+        review:
+          typeof pr.reviewDecision === 'string' && pr.reviewDecision ? pr.reviewDecision : null,
         checks:
           states.length === 0
             ? null
@@ -80,16 +84,41 @@ export function parsePrs(raw: unknown): GitGraphPr[] {
   })
 }
 
+const PR_WAIT_MS = 2_500
+const prLoads = new Map<string, Promise<GitGraphPr[]>>()
+
+/** PRs without holding up the history: a slow gh answer fills the cache for the next refresh. */
 async function readPrs(repo: string): Promise<GitGraphPr[]> {
   const cached = prCache.get(repo)
   if (cached && Date.now() - cached.at < PR_CACHE_MS) {
     return cached.prs
   }
+  let load = prLoads.get(repo)
+  if (!load) {
+    load = fetchPrs(repo).finally(() => prLoads.delete(repo))
+    prLoads.set(repo, load)
+  }
+  const timeout = new Promise<GitGraphPr[]>((resolve) =>
+    setTimeout(() => resolve(cached?.prs ?? []), PR_WAIT_MS)
+  )
+  return Promise.race([load, timeout])
+}
+
+async function fetchPrs(repo: string): Promise<GitGraphPr[]> {
   // A packaged app does not get the shell's PATH, so look where gh is usually installed.
   const gh = ['/opt/homebrew/bin/gh', '/usr/local/bin/gh'].find((path) => existsSync(path))
   const prs = await run(
     gh ?? 'gh',
-    ['pr', 'list', '--state', 'all', '--limit', '40', '--json', 'number,headRefName,state,reviewDecision,statusCheckRollup'],
+    [
+      'pr',
+      'list',
+      '--state',
+      'all',
+      '--limit',
+      '40',
+      '--json',
+      'number,headRefName,state,reviewDecision,statusCheckRollup'
+    ],
     repo,
     15_000
   )
@@ -110,7 +139,14 @@ export async function readGitGraph(repo: unknown): Promise<GitGraph> {
   try {
     const log = await run(
       'git',
-      ['log', '--all', '--date-order', '-n', String(GRAPH_COMMITS), `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%at`],
+      [
+        'log',
+        '--all',
+        '--date-order',
+        '-n',
+        String(GRAPH_COMMITS),
+        `--format=%H${SEP}%P${SEP}%D${SEP}%s${SEP}%an${SEP}%at`
+      ],
       repo,
       15_000
     )

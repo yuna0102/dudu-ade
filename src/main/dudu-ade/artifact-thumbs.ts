@@ -8,7 +8,7 @@ const thumbDir = (): string => join(app.getPath('userData'), 'dudu-ade-artifact-
 /** claude.ai artifact ids are short url-safe tokens; anything else never becomes a file name. */
 /** Text of claude.ai's not-found or no-access page, in Korean or English. */
 export function isErrorPageText(text: string): boolean {
-  return /페이지를 찾을 수 없|찾을 수 없습니다|page (could )?not (be )?found|404|don't have access|접근 권한/i.test(
+  return /페이지를 찾을 수 없|찾을 수 없습니다|page (could )?not (be )?found|404 not found|^\s*404\b|don't have access|접근 권한/i.test(
     text
   )
 }

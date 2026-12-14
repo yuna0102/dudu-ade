@@ -43,8 +43,15 @@ import {
 import { useBoardChats } from './use-board-chats'
 import { useBoardIdentity } from './use-board-identity'
 import { useBoardSlotFill } from './use-board-slot-fill'
+import { useAgentActivityPoll } from './use-agent-activity'
+import { BoardGraphLayer } from './BoardGraphLayer'
 import { useBoardLayoutFiles } from './use-board-layout-files'
 import { useBoardLinks } from './use-board-links'
+import { HandoffDialog } from './HandoffDialog'
+import { BoardLiveContext } from './board-live'
+import { NewFeatureGuide } from './NewFeatureGuide'
+import { RelayBar } from './RelayBar'
+import { RelayDialog } from './RelayDialog'
 import { visibleBoardRect } from './board-terminal-focus'
 import { useBoardAssetDrop } from './use-board-asset-drop'
 import { useBoardWheel } from './use-board-wheel'
@@ -97,6 +104,8 @@ export function InfiniteBoard(): React.JSX.Element {
     loaded
   })
   useBoardSlotFill({ terminals, identities: identity.identities, refresh })
+  useAgentActivityPoll()
+  const boardView = useDuduAdeStore((s) => s.boardView)
   const [workspaceFilter, setWorkspaceFilter] = useState(ALL_WORKSPACES)
   const [highlightKey, setHighlightKey] = useState<string | null>(null)
   const [screen, setScreen] = useState({ width: 0, height: 0 })
@@ -388,177 +397,196 @@ export function InfiniteBoard(): React.JSX.Element {
   const assetDrop = useBoardAssetDrop({ frames, toBoardPoint })
 
   const dotSize = GRID_DOT_SPACING * viewport.zoom
+  const live = useMemo(() => ({ terminals, meta }), [terminals, meta])
   return (
-    <div className="flex h-full w-full min-w-0">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <BoardWorkspaceTabs />
-        <div
-          ref={viewportRef}
-          className={cn(
-            'relative min-h-0 flex-1 overflow-hidden bg-background select-none',
-            tools.panning ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
-          )}
-          style={{
-            backgroundImage:
-              'radial-gradient(circle, color-mix(in srgb, var(--muted-foreground) 28%, transparent) 1px, transparent 1px)',
-            backgroundSize: `${dotSize}px ${dotSize}px`,
-            backgroundPosition: `${viewport.x}px ${viewport.y}px`
-          }}
-          onPointerDownCapture={(event) => {
-            onBoardPointerDownCapture(event)
-            if (!isInsideCard(event.target)) {
-              setSelectedLinkId(null)
-            }
-            // Hand tool and Space pan from anywhere, even over a card.
-            if (
-              tools.panning &&
-              event.target instanceof Element &&
-              !event.target.closest('[data-board-ui]')
-            ) {
-              event.stopPropagation()
-              startPan(event)
-              return
-            }
-            tools.onToolPointerDownCapture(event)
-          }}
-          onDragOver={assetDrop.onDragOver}
-          onDrop={assetDrop.onDrop}
-        >
+    <BoardLiveContext.Provider value={live}>
+      <div className="flex h-full w-full min-w-0">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <BoardWorkspaceTabs />
           <div
+            ref={viewportRef}
             className={cn(
-              'absolute top-0 left-0',
-              // Only while auto layout moves cards; a user's drag must track the pointer.
-              autoLayout.animating &&
-                '[&_[data-board-card]]:transition-[left,top] [&_[data-board-card]]:duration-250 motion-reduce:[&_[data-board-card]]:transition-none'
+              'relative min-h-0 flex-1 overflow-hidden bg-background select-none',
+              tools.panning ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
             )}
             style={{
-              transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
-              transformOrigin: '0 0'
+              backgroundImage:
+                'radial-gradient(circle, color-mix(in srgb, var(--muted-foreground) 28%, transparent) 1px, transparent 1px)',
+              backgroundSize: `${dotSize}px ${dotSize}px`,
+              backgroundPosition: `${viewport.x}px ${viewport.y}px`
             }}
-          >
-            <BoardFrames
-              frames={frames}
-              board={board}
-              zoom={viewport.zoom}
-              summaries={summaries}
-              selectedId={tools.selectedAreaId}
-              renamingId={tools.renamingAreaId}
-              onSelect={tools.setSelectedAreaId}
-            />
-            <BoardCards
-              viewportRect={viewportRect}
-              liveKeys={liveKeys}
-              collapsedKeys={collapsedKeys}
-              terminalKeySet={terminalKeySet}
-              board={board}
-              terminalsByKey={terminalsByKey}
-              assets={assets}
-              assetsById={assetsById}
-              meta={meta}
-              terminalModels={terminalModels}
-              highlightKey={highlightKey}
-              zoom={viewport.zoom}
-              workspaceName={workspaceName}
-              onCommitCard={onCommitCard}
-              onStartLink={onStartLink}
-              focusedKey={focusedKey}
-              onActivate={activateCard}
-            />
-            <BoardLinksLayer
-              links={board.links}
-              names={board.names}
-              rectFor={(key) => autoLayout.footprints[key] ?? rectFor(key)}
-              flows={flows}
-              draft={draftLink}
-              zoom={viewport.zoom}
-              selectedId={selectedLinkId}
-              onSelect={setSelectedLinkId}
-              onUpdate={(id, patch) =>
-                updateBoard((current) => ({
-                  links: current.links.map((link) =>
-                    link.id === id ? { ...link, ...patch } : link
-                  )
-                }))
+            onPointerDownCapture={(event) => {
+              onBoardPointerDownCapture(event)
+              if (!isInsideCard(event.target)) {
+                setSelectedLinkId(null)
               }
-              onApply={applyLink}
-              onDelete={deleteLink}
-            />
-            <BoardToolOverlays
-              rects={selectionRects(tools.selectedKeys, frames, rectFor)}
-              draft={tools.draftRect}
-              zoom={viewport.zoom}
-            />
-          </div>
-
-          {loaded && terminals.length === 0 && liveKeys.length === 0 ? (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-muted-foreground">
-              {DUDU_ADE_COPY.boardEmpty}
+              // Hand tool and Space pan from anywhere, even over a card.
+              if (
+                tools.panning &&
+                event.target instanceof Element &&
+                !event.target.closest('[data-board-ui]')
+              ) {
+                event.stopPropagation()
+                startPan(event)
+                return
+              }
+              tools.onToolPointerDownCapture(event)
+            }}
+            onDragOver={assetDrop.onDragOver}
+            onDrop={assetDrop.onDrop}
+          >
+            <div
+              className={cn(
+                'absolute top-0 left-0',
+                // Only while auto layout moves cards; a user's drag must track the pointer.
+                autoLayout.animating &&
+                  '[&_[data-board-card]]:transition-[left,top] [&_[data-board-card]]:duration-250 motion-reduce:[&_[data-board-card]]:transition-none'
+              )}
+              style={{
+                transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
+                transformOrigin: '0 0'
+              }}
+            >
+              <BoardFrames
+                frames={frames}
+                board={board}
+                zoom={viewport.zoom}
+                summaries={summaries}
+                selectedId={tools.selectedAreaId}
+                renamingId={tools.renamingAreaId}
+                onSelect={tools.setSelectedAreaId}
+              />
+              <BoardCards
+                viewportRect={viewportRect}
+                liveKeys={liveKeys}
+                collapsedKeys={collapsedKeys}
+                terminalKeySet={terminalKeySet}
+                board={board}
+                terminalsByKey={terminalsByKey}
+                assets={assets}
+                assetsById={assetsById}
+                meta={meta}
+                terminalModels={terminalModels}
+                highlightKey={highlightKey}
+                zoom={viewport.zoom}
+                workspaceName={workspaceName}
+                onCommitCard={onCommitCard}
+                onStartLink={onStartLink}
+                focusedKey={focusedKey}
+                onActivate={activateCard}
+              />
+              <BoardLinksLayer
+                links={board.links}
+                names={board.names}
+                rectFor={(key) => autoLayout.footprints[key] ?? rectFor(key)}
+                flows={flows}
+                draft={draftLink}
+                zoom={viewport.zoom}
+                selectedId={selectedLinkId}
+                onSelect={setSelectedLinkId}
+                onUpdate={(id, patch) =>
+                  updateBoard((current) => ({
+                    links: current.links.map((link) =>
+                      link.id === id ? { ...link, ...patch } : link
+                    )
+                  }))
+                }
+                onApply={applyLink}
+                onDelete={deleteLink}
+              />
+              <BoardToolOverlays
+                rects={selectionRects(tools.selectedKeys, frames, rectFor)}
+                draft={tools.draftRect}
+                zoom={viewport.zoom}
+              />
             </div>
-          ) : null}
 
-          <BoardToolbar
-            zoom={viewport.zoom}
-            offBoardTerminals={offBoardTerminals.map((terminal) => ({
-              key: terminal.key,
-              title: cardDisplayTitle(terminal, board.names),
-              workspace: workspaceName(terminal.worktreeId, terminal.worktreePath)
-            }))}
-            workspaces={workspaces}
-            workspaceFilter={workspaceFilter}
-            onWorkspaceFilter={setWorkspaceFilter}
-            hasHidden={board.hiddenKeys.some((key) => terminalKeySet.has(key))}
-            onShowHidden={() => updateBoard(() => ({ hiddenKeys: [] }))}
-            onRefresh={refresh}
-            onFit={fitAll}
-            onZoomBy={zoomBy}
-            onCreateCategory={() => {
-              const center = screenCenterPoint()
-              createCategory(DUDU_ADE_COPY.newCategory, { x: center.x - 180, y: center.y - 80 })
-            }}
-            onAddTerminal={addTerminalToBoard}
-            onNewTerminal={createNewTerminal}
-            onAddAllOffBoard={addAllOffBoard}
-            onAddNote={(kind, note) => {
-              const center = screenCenterPoint()
-              return addNote(kind, { x: center.x - 140, y: center.y - 120 }, note)
-            }}
-            onPreset={applyPreset}
-            tool={tools.tool}
-            onTool={tools.setTool}
-            canGroup={tools.selectedKeys.size > 0}
-            selectionSize={tools.selectedKeys.size}
-            onAlign={tools.alignSelection}
-            onRemoveSelection={tools.removeSelection}
-            onGroup={tools.groupSelection}
-            onTidy={autoLayout.tidy}
-            canUndoTidy={autoLayout.canUndoTidy}
-            onUndoTidy={autoLayout.undoTidy}
-            autoPush={board.autoPush !== false}
-            onToggleAutoPush={() =>
-              updateBoard((current) => ({ autoPush: current.autoPush === false }))
-            }
-            onAutoClassify={() => updateBoard(withoutAutoFiling)}
-            onSaveLayout={layoutFiles.saveLayout}
-            onRestoreLayout={layoutFiles.restoreLayout}
-          />
+            {loaded && terminals.length === 0 && liveKeys.length === 0 ? (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-muted-foreground">
+                {DUDU_ADE_COPY.boardEmpty}
+              </div>
+            ) : null}
 
-          <BoardMissionMap
-            groups={missionGroups}
-            rects={minimapRects}
-            viewportRect={viewportRect}
-            onFocus={(key) => useDuduAdeStore.getState().focusCard(key)}
-            onJump={(point) =>
-              setViewport({
-                zoom: viewport.zoom,
-                x: screen.width / 2 - point.x * viewport.zoom,
-                y: screen.height / 2 - point.y * viewport.zoom
-              })
-            }
-          />
-          <AssetLightbox />
+            <BoardToolbar
+              zoom={viewport.zoom}
+              offBoardTerminals={offBoardTerminals.map((terminal) => ({
+                key: terminal.key,
+                title: cardDisplayTitle(terminal, board.names),
+                workspace: workspaceName(terminal.worktreeId, terminal.worktreePath)
+              }))}
+              workspaces={workspaces}
+              workspaceFilter={workspaceFilter}
+              onWorkspaceFilter={setWorkspaceFilter}
+              hasHidden={board.hiddenKeys.some((key) => terminalKeySet.has(key))}
+              onShowHidden={() => updateBoard(() => ({ hiddenKeys: [] }))}
+              onRefresh={refresh}
+              onFit={fitAll}
+              onZoomBy={zoomBy}
+              onCreateCategory={() => {
+                const center = screenCenterPoint()
+                createCategory(DUDU_ADE_COPY.newCategory, { x: center.x - 180, y: center.y - 80 })
+              }}
+              onAddTerminal={addTerminalToBoard}
+              onNewTerminal={createNewTerminal}
+              onAddAllOffBoard={addAllOffBoard}
+              onAddNote={(kind, note) => {
+                const center = screenCenterPoint()
+                return addNote(kind, { x: center.x - 140, y: center.y - 120 }, note)
+              }}
+              onPreset={applyPreset}
+              tool={tools.tool}
+              onTool={tools.setTool}
+              canGroup={tools.selectedKeys.size > 0}
+              selectionSize={tools.selectedKeys.size}
+              onAlign={tools.alignSelection}
+              onRemoveSelection={tools.removeSelection}
+              onGroup={tools.groupSelection}
+              onTidy={autoLayout.tidy}
+              canUndoTidy={autoLayout.canUndoTidy}
+              onUndoTidy={autoLayout.undoTidy}
+              autoPush={board.autoPush !== false}
+              onToggleAutoPush={() =>
+                updateBoard((current) => ({ autoPush: current.autoPush === false }))
+              }
+              onAutoClassify={() => updateBoard(withoutAutoFiling)}
+              onSaveLayout={layoutFiles.saveLayout}
+              onRestoreLayout={layoutFiles.restoreLayout}
+            />
+
+            <HandoffDialog terminals={terminals} />
+            <RelayDialog terminals={terminals} />
+            <RelayBar terminals={terminals} meta={meta} />
+            <NewFeatureGuide />
+            {boardView === 'graph' ? (
+              <BoardGraphLayer
+                board={board}
+                terminalsByKey={terminalsByKey}
+                liveKeys={liveKeys}
+                meta={meta}
+                models={terminalModels}
+                flows={flows}
+                onActivate={activateCard}
+                centerPoint={screenCenterPoint}
+              />
+            ) : null}
+            <BoardMissionMap
+              groups={missionGroups}
+              rects={minimapRects}
+              viewportRect={viewportRect}
+              onFocus={(key) => useDuduAdeStore.getState().focusCard(key)}
+              onJump={(point) =>
+                setViewport({
+                  zoom: viewport.zoom,
+                  x: screen.width / 2 - point.x * viewport.zoom,
+                  y: screen.height / 2 - point.y * viewport.zoom
+                })
+              }
+            />
+            <AssetLightbox />
+          </div>
         </div>
+        <AssetDock />
       </div>
-      <AssetDock />
-    </div>
+    </BoardLiveContext.Provider>
   )
 }

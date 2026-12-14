@@ -1,3 +1,5 @@
+import { registerAgentToolUsesHandler } from './agent-tools'
+import { registerRelayFileHandlers } from './relay-files'
 import { registerAgentInstructionHandlers } from './agent-instructions'
 import { registerArtifactThumbHandlers } from './artifact-thumbs'
 import { registerBoardAiHandler } from './board-ai'
@@ -215,8 +217,10 @@ export function registerDuduAdeHandlers(getProjectRoots: () => string[] = () => 
   registerBoardAiHandler()
   registerSkillSummaryHandler()
   registerAgentActivityHandler(readClaudePanes)
+  registerAgentToolUsesHandler(readClaudePanes)
   registerGitGraphHandler()
   registerCodeFileHandlers(getProjectRoots)
+  registerRelayFileHandlers()
   registerBoardRestoreHandler()
   registerTranscriptAssetHandlers(readClaudePanes)
   registerArtifactPageHandlers()

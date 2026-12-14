@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
@@ -17,15 +17,20 @@ function ItemInput({
   placeholder: string
 }): React.JSX.Element {
   const [text, setText] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  // An empty + click puts the cursor in the box instead of doing nothing.
   const submit = (): void => {
     if (text.trim()) {
       onAdd(text.trim())
       setText('')
+    } else {
+      input.current?.focus()
     }
   }
   return (
     <div className="flex items-center gap-1">
       <input
+        ref={input}
         className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 text-xs outline-none"
         value={text}
         placeholder={placeholder}
@@ -93,33 +98,58 @@ export function Kanban({
   onChange: (items: BoardNoteItem[]) => void
   columns?: string[]
 }): React.JSX.Element {
-  const move = (id: string, delta: number): void =>
+  const place = (id: string, column: number): void =>
     onChange(
       items.map((item) =>
         item.id === id
-          ? {
-              ...item,
-              column: Math.min(columns.length - 1, Math.max(0, (item.column ?? 0) + delta))
-            }
+          ? { ...item, column: Math.min(columns.length - 1, Math.max(0, column)) }
           : item
       )
     )
+  const move = (id: string, delta: number): void =>
+    place(id, (items.find((item) => item.id === id)?.column ?? 0) + delta)
+  const [over, setOver] = useState<number | null>(null)
   return (
     <div
       className="grid h-full gap-2 overflow-auto scrollbar-sleek p-2 text-xs"
       style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}
     >
       {columns.map((title, column) => (
-        <div key={title} className="flex min-w-0 flex-col gap-1.5 rounded-md bg-muted/50 p-1.5">
+        <div
+          key={title}
+          className={cn(
+            'flex min-w-0 flex-col gap-1.5 rounded-md bg-muted/50 p-1.5',
+            over === column && 'ring-1 ring-primary/60'
+          )}
+          onDragOver={(event) => {
+            event.preventDefault()
+            setOver(column)
+          }}
+          onDragLeave={() => setOver(null)}
+          onDrop={(event) => {
+            event.preventDefault()
+            setOver(null)
+            const id = event.dataTransfer.getData('text/x-kanban-card')
+            if (id) {
+              place(id, column)
+            }
+          }}
+        >
           <div className="text-2xs font-medium text-muted-foreground">
             {`${title} ${items.filter((item) => (item.column ?? 0) === column).length}`}
           </div>
           {items
             .filter((item) => (item.column ?? 0) === column)
             .map((item) => (
-              <div key={item.id} className="group rounded border border-border bg-card p-1.5">
+              <div
+                key={item.id}
+                draggable
+                onDragStart={(event) => event.dataTransfer.setData('text/x-kanban-card', item.id)}
+                onPointerDown={(event) => event.stopPropagation()}
+                className="group cursor-grab rounded border border-border bg-card p-1.5 active:cursor-grabbing"
+              >
                 <div className="break-words">{item.text}</div>
-                <div className="mt-1 flex justify-end opacity-0 group-hover:opacity-100">
+                <div className="mt-1 flex justify-end opacity-40 group-hover:opacity-100">
                   <Button
                     variant="ghost"
                     size="icon-xs"
@@ -149,11 +179,14 @@ export function Kanban({
                 </div>
               </div>
             ))}
-          {column === 0 ? (
-            <ItemInput
-              placeholder="카드 추가"
-              onAdd={(text) => onChange([...items, { id: newBoardId(), text, column: 0 }])}
-            />
+          <ItemInput
+            placeholder="카드 적고 Enter"
+            onAdd={(text) => onChange([...items, { id: newBoardId(), text, column }])}
+          />
+          {items.length === 0 && column === 0 ? (
+            <p className="text-2xs leading-relaxed text-muted-foreground">
+              할 일을 카드로 적고, 끌어서 다음 단계로 옮깁니다. 카드 위 화살표로도 옮길 수 있습니다.
+            </p>
           ) : null}
         </div>
       ))}

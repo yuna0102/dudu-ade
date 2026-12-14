@@ -6,6 +6,7 @@ import {
   readdir,
   stat,
   unlink,
+  rename,
   writeFile
 } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -79,7 +80,9 @@ export async function saveLayoutText(folder: string, text: unknown, now: Date): 
   if (existing) {
     await copyFile(target, join(folder, layoutBackupName(now)), 1).catch(() => undefined)
   }
-  await writeFile(target, text)
+  // Written beside and renamed, so a crash mid-write never leaves a cut file.
+  await writeFile(`${target}.tmp`, text)
+  await rename(`${target}.tmp`, target)
   const names = (await readdir(folder)).filter((name) => BACKUP_PATTERN.test(name))
   const files = await Promise.all(
     names.map(async (name) => ({ name, mtime: (await stat(join(folder, name))).mtimeMs }))

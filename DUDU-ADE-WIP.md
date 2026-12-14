@@ -163,3 +163,76 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 - `SkillList.tsx`: 검색바(이름, 요약, 원래 설명의 모든 단어), 분류별 묶음(`shared/dudu-ade-skills.ts` 의 7개 분류), 스킬마다 한국어 한 줄 설명.
 - 설명은 메인 `skill-summaries.ts` 가 만든다. 스킬 목록은 메인이 직접 읽고(렌더러는 아무것도 보내지 않음), 설명 해시가 바뀐 스킬만 `claude -p --model haiku` 한 번에 묶어 요청, `userData/dudu-ade-skill-summaries.json` 에 저장. 실측 약 9초, 0.004달러. claude 가 없거나 실패하면 원래 설명 첫 문장, 분류는 기타.
 - 공용 headless 호출 `claude-headless.ts`(board-ai 도 사용). stdin 을 바로 닫아 3초 대기 제거. SKILL.md 의 따옴표, 접힌 블록(`>`) description 도 읽는다.
+
+## 14. 1211 에이전트 그래프, Git 흐름, 코드 파일 카드 (같은 브랜치)
+
+- 데이터(메인): `agent-activity.ts` 가 Claude 창과 하위 에이전트 기록의 끝부분에서 최근 30분 Edit, Write 경로를 읽어 저장소, 브랜치별로 묶는다(`duduAde:agentActivity`). `git-graph.ts` 는 git log 100개와 gh PR, CI(60초 캐시). `code-files.ts` 는 열린 프로젝트, 결과 폴더, 직접 고른 코드 파일만 읽기 전용으로.
+- 화면: 도구 막대의 "그래프" 버튼(`BoardViewToggle.tsx`)이 보드를 `AgentGraphView` 로 바꾼다. 노드는 보드 카드 배치를 격자로 줄인 것, 선은 보드 연결선과 지금 오가는 메시지, 하위 에이전트는 점선. 두 번 누르면 캔버스로 돌아가 그 카드 확대. 상세 패널의 파일은 코드 파일 카드로 열린다.
+- 터미널 카드 머리줄 아래 활동 띠(`BoardActivityBand.tsx`): 저장소, 브랜치, 마지막 파일, 하위 에이전트 수. 8초마다 갱신(`use-agent-activity.ts`).
+- 카드 종류 `code`(복사 버튼, 3초마다 바뀐 내용 반영), `gitgraph`(레인 배치 `git-graph-layout.ts`, PR, CI, 작업 중 에이전트 표시). 코드 템플릿에 Git 흐름 영역 추가.
+- 보드 터미널 링크: 첫 클릭이 잠금 층 아래 xterm 까지 전달되고(`clickThroughToTerminal`), 링크는 일반 클릭으로 열린다(`openLinksOnClick`).
+
+## 15. 1211 저녁: 통합 그래프 뷰, 리뷰 반영, 칸반 (빌드 18:43)
+
+- 그래프 보기에 "통합 뷰 / 그래프만" 전환(코드 보드는 통합 뷰 기본): 왼쪽 워크트리별 담당 에이전트, Git 흐름 열, 그래프, 상세
+- QA, 코드 점검 반영: 배치 파일 손상 시 자동 저장 중지와 임시 파일 후 교체 저장, 첫 보드 최상위 배치 오염 방지, JSON 파싱 실패 처리, Git 그래프 통과선과 합류선, 저장소 경로 경계 비교, 하위 에이전트 노드 겹침, 새 보드 생성 예외 처리(닫힌 창, 중복 선택, 작업 공간 없음, 실행 실패 알림), 코드 카드 3000줄 제한과 숨김 시 폴링 중지, 민감 파일 이름 차단, 404 오판 축소
+- 칸반: 모든 열에 카드 입력, 빈 + 클릭 시 입력칸 포커스, 끌어 옮기기, 사용 안내
+- 보류: 지침 편집 중 다른 파일 클릭 시 초안 확인, 일반 셸에서 모델 메뉴 비활성화, 링크 첫 클릭 정책
+- 다음 큰 목표 가안: ~/projects/_out/dudu-ade/1211-새보드-흐름-가안/collab.html (모델 칩, 넘기기 패널, 릴레이, 작업별 추천 모델)
+
+## 16. 1211 밤: 모델 칩과 넘기기(가안 1, 2번)
+
+- ModelChip.tsx: 카드 제목 옆 모델 표시를 메뉴로. Claude 창은 그 자리에서 /model, /effort 전환(모델이 확인된 Claude 창만). 다른 AI 에게 넘기기 메뉴
+- HandoffDialog.tsx + handoff.ts + handoff-actions.ts: 맡길 일 5단계(설계 fable, 탐색 Gemini, 구현 opus, 교차 리뷰 Gemini xhigh, 최종 승인 opus; 사용자 릴레이 표 기준), 받는 곳(새 AI 창 또는 열린 창), 5줄 인계 문구 자동 작성, 결과 회신 안내, 열린 Claude 창은 보내기 전에 단계 모델로 전환
+- 새 창은 보내는 카드 옆자리에 놓이고 인계 연결선이 자동으로 생김(pendingSlots.link)
+- launch-agent-window.ts: 새 보드 대화상자와 넘기기가 같은 창 열기 함수 사용
+- AgentControls: 모델, 노력 메뉴는 칩으로 옮기고 사용량, 비용, 압축만 남김
+- 다음: 3단계 릴레이(저장된 순서 자동 진행, 사용자 확인 단계 정지)
+
+## 17. 릴레이: 지휘 방식 (1214)
+
+- 단계별 모델 고정 대신 지휘 창(fable 또는 opus)이 과업을 나눠 담당 AI 를 고름. 사용자 순서표는 "참고 순서"로만 전달
+- 시작: 모델 칩 메뉴 "릴레이 시작" 또는 넘기기 창 아래 "릴레이로". 목표, 지휘 모델, 맡길 수 있는 AI(fable, opus, sonnet, haiku, Gemini, Codex), "매번 확인"
+- 소통: 지휘가 `.dudu-relay/<id>/next.json` 에 {member, role, ask, reason, pause, reuse} 를 씀 → 앱이 3초마다 읽고 담당 창을 염(reuse 면 기존 담당 창에 보냄). 담당은 `<n>-<역할>.md` 에 결과 → 끝나면(working 후 조용해짐) 앱이 지휘에게 결과 경로를 알림 → 지휘가 다음을 정함. {done:true} 로 끝
+- pause 나 "매번 확인"이면 막대에 제안이 뜨고, 사용자가 AI 를 바꿔 맡길 수 있음
+- 보안: next.json 은 허용된 member id 만 통과(모델 이름이 셸 인자로 들어가므로 화이트리스트). main 의 코드 파일 읽기에 `.dudu-relay/<id>/next.json` 경로만 추가 허용
+- 파일: relay.ts(+test), relay-actions.ts, use-relay-watch.ts, RelayBar.tsx, RelayDialog.tsx, code-files.ts
+- 남은 것: .dudu-relay git 제외 자동 등록, 동시에 여러 담당(병렬), 새 Claude 창 노력 수준
+
+## 18. 동시 진행, git 제외, 공유 지침, 흐름 보기 (1214)
+
+- 동시 진행: next.json 에 {"parallel":[...]} 최대 4개. 같은 batch 는 동시에 열리고(지휘 카드 오른쪽에 세로로), 모두 끝나면 지휘에게 한 번에 알림. 담당 프롬프트에 동시 담당과 범위 안내
+- git 제외: 릴레이 시작 시 main `excludeRelayDir` 가 `git rev-parse --git-path info/exclude` 에 `.dudu-relay/` 추가(.gitignore 는 안 건드림)
+- 공유 지침: AGENTS.md 하나를 원본으로, CLAUDE.md, GEMINI.md 는 `@AGENTS.md` 가져오기, Codex 는 AGENTS.md 직접 읽음. 새 카드 종류 'shared'(공유 지침) 에서 상태 표시와 "공유 연결 만들기"(없는 파일 생성, 있는 파일은 끝에 한 줄 추가). main relay-files.ts
+- 흐름 보기: RelayFlow.tsx, 목표 > 지휘 > batch 열 > 완료. 에이전트 색(Claude 주황, Gemini 파랑, Codex 초록), 진행 중 점선 애니메이션, 확인 대기 점선 노드, 지휘 아래 공유 지침 칩
+- 시안: _out/dudu-ade/1211-새보드-흐름-가안/relay-board.html
+- 확인 필요: Antigravity 가 GEMINI.md 의 @ 가져오기를 따르는지
+
+## 19. 편집 기능, 서브에이전트, 안내 가이드, 자동 저장 (1214)
+
+- 흐름 편집: 노드 클릭 → 진행 상황(RelayProgress) + 편집(RelayNodeEditor). 아이콘(relay-icons.ts 15종), 목표, 지휘 모델(/model), 담당 모델(같은 Claude 는 /model, 다른 AI 는 새 창에 다시 맡김), 역할 이름(창 제목 변경), 요청(진행 중이면 창에 전달), 빼기(창은 유지). 제안 노드도 편집과 빼기
+- 위치와 연결선: 노드 드래그 → relay.layout, 오른쪽 점 드래그 → relay.links.add, 선 클릭 → 숨김 또는 삭제, "배치 처음대로". 단계마다 고정 id 와 결과 파일(step.file) 저장해 이름을 바꿔도 경로 유지
+- 서브에이전트: agentActivity 의 subagent 항목 중 90초 안에 활동한 것만 노드 아래 점선 노드로 표시(relay-flow-layout.ts liveSubagents). 클릭하면 맡은 일과 최근 파일. Claude 창만 기록을 읽음
+- 공유 지침 카드: 파일 상자 클릭 → SharedFileEditor 에서 바로 고치고 저장(mtime 충돌 확인), "공유 연결 끊기". main readShared/writeShared/unlinkShared, 이름은 AGENTS.md, CLAUDE.md, GEMINI.md 만
+- 안내 가이드: NewFeatureGuide.tsx, GUIDE_VERSION 이 바뀐 빌드를 처음 켤 때 7장 안내, 보드 왼쪽 아래 "새 기능 안내"로 다시 열기
+- 자동 저장: 릴레이 편집은 보드와 함께 localStorage. 넘기기, 릴레이 창 선택, 흐름 펼침, 통합 뷰는 use-saved-state.ts
+- 시안: relay-board.html 화면 2(편집, 서브에이전트, 진행 상황), 화면 3(안내)
+
+## 20. AI 목록 편집, 표 머리줄 버그, 보드 예시안 (1214)
+
+- AI 목록과 강점: RosterEditor.tsx(릴레이 창 "AI 목록과 강점 편집"). 이름, 실행 AI, 모델(영문 숫자 점 하이픈만), 강점, 추가, 빼기, 기본값으로. localStorage `dudu-ade:relay-roster`(relayRoster, saveRelayRoster). 체크 해제한 AI 만 기억해서 새 AI 는 자동 체크. 지휘 후보는 목록의 Claude 항목. launchAgentWindow 의 --model 값은 따옴표로 감쌈
+- 표 머리줄 버그: GitHub 작업 목록 머리줄(sticky z-40)이 보드 오버레이(z-30) 위로 비침. AppWorkspaceShell 의 페이지 묶음에 isolate 추가
+- app-shell worktree-creation-chat-handoff 테스트 2개 실패는 이전부터(목 누락), 이번 변경과 무관
+- 예시안: _out/dudu-ade/1211-새보드-흐름-가안/boards.html (localhost:4810)
+
+## 21. 결정 대기, 외부 툴, 이미지 카드, 템플릿 기본 카드, 릴리스 (1214)
+
+- 노드 상태 표시: 스피너 대신 오른쪽 위 작은 배지(진행 중 퍼지는 점, 끝남 체크, 확인 대기 일시정지)
+- 카드 종류 추가: decisions(결정 대기), tools(외부 툴 상태), image(이미지). "+ 카드" 메뉴는 board-note-menu.ts 로 분리
+- 결정 대기: decision-items.ts(permission, 릴레이 제안 = 높음 / failed, interrupted = 중간 / 안 본 끝남 = 낮음). 보드 터미널 정보는 board-live.ts 컨텍스트로 카드에 전달
+- 외부 툴: main agent-tools.ts(채널 duduAde:agentToolUses, 기존 duduAde:agentTools 와 다름). 작업 기록의 tool_use 에서 gh, git push, figma, chrome, linear 분류. PR 상태는 Git 흐름과 같은 gh 데이터(use-outside-tools.ts prLabel). 흐름 끝에 툴 노드, 1분 안 사용이면 선 위로 점 이동(animateMotion)
+- 템플릿: free 를 뺀 모든 템플릿 오른쪽에 "협업 현황" 영역(결정 대기, 외부 툴 상태, 공유 지침). 기획과 디자인 템플릿에 이미지 카드
+- 이미지: Finder 이미지 파일을 보드에 놓으면 이미지 카드, 카드에 놓으면 교체. 자산 미리보기와 같은 fs.readFile(chatImageAccess)
+- 확인: 웹 카드는 iframe, CSP 에 frame-src 제한 없음. Figma 주소는 figmaEmbedUrl 로 임베드 변환(비공개 파일은 로그인 필요할 수 있음)
+- 안내 가이드 GUIDE_VERSION 2026-12-14c, 10장
+- 릴리스: v2.0.0 자산만 교체(11:42 빌드). 소스는 커밋하지 않음

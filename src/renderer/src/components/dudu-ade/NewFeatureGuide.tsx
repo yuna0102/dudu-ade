@@ -1,0 +1,199 @@
+import { useState } from 'react'
+import {
+  Bell,
+  Cpu,
+  Image as ImageIcon,
+  Plug,
+  Forward,
+  GitFork,
+  HelpCircle,
+  Save,
+  Share2,
+  Workflow,
+  Waypoints,
+  type LucideIcon
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { cn } from '@/lib/utils'
+import { readPersistedJson, writePersistedJsonSoon } from './dudu-ade-persistence'
+
+/** Bump when the guide gains pages, so a new build shows it once again. */
+const GUIDE_VERSION = '2026-12-14c'
+const SEEN_KEY = 'dudu-ade:guide-seen'
+
+const PAGES: { icon: LucideIcon; title: string; steps: string[] }[] = [
+  {
+    icon: Cpu,
+    title: '모델 칩: 창마다 모델 바꾸기',
+    steps: [
+      '카드 제목 옆 모델 칩을 누릅니다',
+      'Claude 창은 모델(fable, opus, sonnet, haiku)과 노력 수준을 그 자리에서 바꿉니다',
+      'Codex, Gemini 창은 "다른 AI 에게 넘기기"로 맡깁니다'
+    ]
+  },
+  {
+    icon: Forward,
+    title: '넘기기: 다른 AI 에게 일 맡기기',
+    steps: [
+      '카드 헤더의 → 아이콘을 누릅니다',
+      '맡길 일(설계, 탐색, 구현, 리뷰, 승인)을 고르면 맞는 AI 가 정해집니다',
+      '새 창이나 열린 창을 고르고 넘길 내용을 확인해 보냅니다. 두 카드 사이에 연결선이 생깁니다'
+    ]
+  },
+  {
+    icon: Workflow,
+    title: '릴레이: 지휘가 담당을 정해 차례로 맡기기',
+    steps: [
+      '모델 칩 메뉴에서 "릴레이 시작"을 누릅니다',
+      '목표를 적고 지휘 모델과 맡길 수 있는 AI 를 고릅니다',
+      '지휘가 일을 나눠 담당을 정하고, 서로 기다릴 필요 없는 일은 동시에 맡깁니다. 결과는 .dudu-relay 파일로 주고받습니다(git 제외 자동 등록)'
+    ]
+  },
+  {
+    icon: Waypoints,
+    title: '흐름 보기: 누가 무슨 일을 하는지 보고 고치기',
+    steps: [
+      '보드 위 릴레이 막대에서 흐름을 펼칩니다. 같은 열의 노드는 동시에 일하는 담당입니다',
+      '노드를 누르면 진행 상황과 편집 칸이 열립니다. 아이콘, 모델, 역할 이름, 요청 내용을 바꾸고 적용하거나 뺄 수 있습니다',
+      '노드를 끌어 옮기고, 오른쪽 점을 다른 노드에 끌어 놓으면 연결선이 생기며, 선을 누르면 지워집니다'
+    ]
+  },
+  {
+    icon: GitFork,
+    title: '서브에이전트: 생겼다가 사라지는 작은 노드',
+    steps: [
+      '담당 창이 서브에이전트를 쓰면 그 노드 아래에 작은 노드가 생깁니다',
+      '90초 동안 활동이 없으면 자동으로 사라집니다',
+      '누르면 맡은 일과 최근 고친 파일을 바로 볼 수 있습니다(Claude 창 기준)'
+    ]
+  },
+  {
+    icon: Share2,
+    title: '공유 지침 카드: 모든 AI 가 같은 규칙 읽기',
+    steps: [
+      '보드의 "+ 카드"에서 "공유 지침"을 추가합니다',
+      'AGENTS.md 하나를 원본으로, CLAUDE.md 와 GEMINI.md 는 @AGENTS.md 로 가져옵니다. Codex 는 AGENTS.md 를 직접 읽습니다',
+      '파일 상자를 누르면 그 자리에서 고치고 저장합니다. 끊긴 곳은 "공유 연결 만들기"로 잇습니다'
+    ]
+  },
+  {
+    icon: Bell,
+    title: '결정 대기 카드: 나를 기다리는 창 모아 보기',
+    steps: [
+      '허락이나 선택을 기다리는 창, 릴레이 다음 담당 확인, 오류로 멈춘 창, 끝났지만 아직 안 본 창이 모입니다',
+      '급한 순서(결정 필요, 확인 필요, 끝남)로 정렬되고, 누르면 그 터미널 창으로 바로 이동합니다',
+      '보드 템플릿에 기본으로 들어 있고, "+ 카드"에서 추가하거나 카드의 X 로 지울 수 있습니다'
+    ]
+  },
+  {
+    icon: Plug,
+    title: '외부 툴 상태: GitHub, Figma, Chrome, Linear',
+    steps: [
+      '"외부 툴 상태" 카드에서 각 창이 최근에 쓴 gh 명령, Figma, Chrome, Linear 사용을 봅니다',
+      'GitHub 은 지금 브랜치의 PR 상태(CI 검사 중, CI 실패, 리뷰 대기, merge 준비 완료)를 바로 보여 줍니다',
+      '릴레이 흐름 끝에도 툴 노드가 붙고, 지금 쓰는 중이면 연결선 위로 점이 움직입니다'
+    ]
+  },
+  {
+    icon: ImageIcon,
+    title: '시안 바로 띄우기: Figma, localhost, 이미지',
+    steps: [
+      '웹 카드에 Figma 주소를 넣으면 임베드로, localhost 주소를 넣으면 화면이 바로 열립니다',
+      'Finder 에서 이미지 파일을 보드에 끌어다 놓으면 이미지 카드가 생깁니다',
+      '기획과 디자인 템플릿에는 웹 카드와 이미지 카드가 기본으로 들어 있습니다'
+    ]
+  },
+  {
+    icon: Save,
+    title: '자동 저장',
+    steps: [
+      '릴레이 흐름의 위치, 연결선, 아이콘은 보드와 함께 저장됩니다',
+      '넘기기와 릴레이 창에서 고른 설정, 흐름 펼침, 통합 뷰 선택은 다음에도 그대로입니다',
+      '이 안내는 보드 왼쪽 아래 "새 기능 안내"에서 다시 볼 수 있습니다'
+    ]
+  }
+]
+
+/** Shown once per new build, and from the corner button any time. */
+export function NewFeatureGuide(): React.JSX.Element {
+  const [open, setOpen] = useState(
+    () => readPersistedJson<string>(SEEN_KEY, '', (v) => typeof v === 'string') !== GUIDE_VERSION
+  )
+  const [page, setPage] = useState(0)
+  const close = (): void => {
+    writePersistedJsonSoon(SEEN_KEY, GUIDE_VERSION, 0)
+    setOpen(false)
+    setPage(0)
+  }
+  const current = PAGES[page]
+  const Icon = current.icon
+  const last = page === PAGES.length - 1
+
+  return (
+    <>
+      <button
+        type="button"
+        data-board-card
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={() => setOpen(true)}
+        className="absolute bottom-3 left-3 z-30 flex items-center gap-1 rounded-full border border-border bg-background/95 px-2.5 py-1 text-2xs text-muted-foreground shadow hover:text-foreground"
+      >
+        <HelpCircle className="size-3.5" />
+        새 기능 안내
+      </button>
+      <Dialog open={open} onOpenChange={(next) => !next && close()}>
+        <DialogContent className="w-[min(560px,94vw)] sm:max-w-[min(560px,94vw)]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Icon className="size-5 text-primary" />
+              {current.title}
+            </DialogTitle>
+            <DialogDescription>{`새 기능 안내 ${page + 1}/${PAGES.length}`}</DialogDescription>
+          </DialogHeader>
+          <ol className="flex flex-col gap-2 text-sm">
+            {current.steps.map((step, index) => (
+              <li key={step} className="flex gap-2">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-2xs font-semibold text-primary">
+                  {index + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="flex justify-center gap-1.5 pt-1">
+            {PAGES.map((entry, index) => (
+              <button
+                key={entry.title}
+                type="button"
+                aria-label={`${index + 1}번째 안내`}
+                onClick={() => setPage(index)}
+                className={cn('size-2 rounded-full bg-muted', index === page && 'bg-primary')}
+              />
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={close}>
+              {last ? '닫기' : '건너뛰기'}
+            </Button>
+            {page > 0 && (
+              <Button variant="outline" onClick={() => setPage(page - 1)}>
+                이전
+              </Button>
+            )}
+            <Button onClick={() => (last ? close() : setPage(page + 1))}>
+              {last ? '시작하기' : '다음'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}

@@ -201,7 +201,7 @@ export const DUDU_ADE_COPY = {
   applyColor: '적용',
   invalidColor: '#RRGGBB 형식으로 입력해 주세요',
   recentColors: '최근 쓴 색',
-  renameHint: '두 번 눌러 이름 바꾸기',
+  renameHint: '열린 보드를 누르면 이름을 바꿉니다',
   arrangeCategory: '이 카테고리 정렬',
   deleteCategory: '카테고리 삭제 (카드는 보드에 남음)',
   emptyCategory: '카드 머리줄을 끌어 이 영역에 놓으면 카테고리에 들어갑니다.',

@@ -11,7 +11,7 @@ describe('live window list', () => {
       { key: 'c', name: '제품', title: '기획 문서', model: null },
       { key: 'd', name: '제품', title: '리뷰', model: null }
     ])
-    expect([...list.map((w) => w.name)].sort()).toEqual(
+    expect(list.map((w) => w.name).sort()).toEqual(
       ['구현', 'zsh', '제품 (기획 문서)', '제품 (리뷰)'].sort()
     )
   })

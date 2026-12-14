@@ -4,6 +4,7 @@ import type { CardIdentity } from './board-identity'
 import type { BoardTerminal } from './board-terminal-listing'
 import { boardTerminalTitle } from './BoardTerminalCard'
 import { useDuduAdeStore } from './dudu-ade-store'
+import { addHandoffLink } from './handoff-actions'
 import type { LiveWindow } from './dudu-ade-store-types'
 
 /** Every open window with the name the user knows it by; a name two windows share gets the window title added. */
@@ -47,7 +48,11 @@ export function useBoardSlotFill(args: {
     // Role names the boards recorded win over tab names, which every pane of a split tab shares.
     const recorded = Object.assign(
       {},
-      ...boards.filter((board) => board.id !== activeId).map((board) => board.names ?? {}),
+      // Earlier boards win among the others, as in use-board-identity.
+      ...boards
+        .filter((board) => board.id !== activeId)
+        .toReversed()
+        .map((board) => board.names ?? {}),
       boards.find((board) => board.id === activeId)?.names ?? {}
     ) as Record<string, string>
     const identityName = new Map(identities.map((card) => [card.key, card.name]))
@@ -76,6 +81,9 @@ export function useBoardSlotFill(args: {
         store.showTerminal(terminal.key, slot.at)
         if (slot.categoryId) {
           store.assignCategory([terminal.key], slot.categoryId)
+        }
+        if (slot.link) {
+          addHandoffLink(slot.link.from, terminal.key, slot.link.label)
         }
         return false
       }

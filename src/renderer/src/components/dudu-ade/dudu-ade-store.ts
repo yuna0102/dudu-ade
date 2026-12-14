@@ -142,6 +142,10 @@ export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
   focusRequest: null,
   terminalModels: {},
   liveWindows: [],
+  agentActivity: [],
+  setAgentActivity: (activity) => set({ agentActivity: activity }),
+  boardView: 'canvas',
+  setBoardView: (view) => set({ boardView: view }),
   openPanel: (panel) => set({ panel }),
   openAgents: (tab) => set({ panel: 'agents', agentsTab: tab }),
   closePanel: () => set({ panel: null, previewAssetId: null }),
@@ -237,7 +241,9 @@ export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
             ? { w: 640, h: 400 }
             : kind === 'text'
               ? { w: 360, h: 160 }
-              : NOTE_CARD_SIZE
+              : kind === 'image' || kind === 'shared' || kind === 'tools' || kind === 'decisions'
+                ? { w: 480, h: 400 }
+                : NOTE_CARD_SIZE
         return {
           cards: { ...board.cards, [key]: { ...size, ...at } },
           notes: { ...board.notes, [key]: { kind, items: [], ...note } }
@@ -454,7 +460,11 @@ export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
       }))
     ),
   setTerminalModels: (models) => set({ terminalModels: models }),
-  setLiveWindows: (windows) => set({ liveWindows: windows })
+  setLiveWindows: (windows) => set({ liveWindows: windows }),
+  handoffFrom: null,
+  setHandoffFrom: (key) => set({ handoffFrom: key }),
+  relayFrom: null,
+  setRelayFrom: (key) => set({ relayFrom: key })
 }))
 
 export function collectedAssetId(kind: CollectedAssetKind, location: string): string {

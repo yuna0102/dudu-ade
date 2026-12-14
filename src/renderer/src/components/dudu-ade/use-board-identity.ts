@@ -141,11 +141,24 @@ export function useBoardIdentity(args: {
       return
     }
     const now = Date.now()
+    const { workspaces } = useDuduAdeStore.getState()
+    const otherNames = Object.assign(
+      {},
+      // Earlier boards win (the main board holds the names the desk gave).
+      ...workspaces.boards
+        .filter((b) => b.id !== workspaces.activeId)
+        .toReversed()
+        .map((b) => b.names ?? {})
+    ) as Record<string, string>
     // Read the store now: a sync that ran a moment ago in the same commit is already in it.
-    if (reconcileIdentity(useDuduAdeStore.getState().board, identities, boardSeed, now)) {
+    if (
+      reconcileIdentity(useDuduAdeStore.getState().board, identities, boardSeed, now, otherNames)
+    ) {
       useDuduAdeStore
         .getState()
-        .updateBoard((current) => reconcileIdentity(current, identities, boardSeed, now) ?? {})
+        .updateBoard(
+          (current) => reconcileIdentity(current, identities, boardSeed, now, otherNames) ?? {}
+        )
     }
     setRestored(true)
   }, [board, identities, boardSeed, loaded, namingOpen])

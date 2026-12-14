@@ -1,5 +1,11 @@
 import { memo, useRef } from 'react'
-import { MessageSquare, SquareArrowOutUpRight, SquareTerminal, Minimize2 } from 'lucide-react'
+import {
+  Forward,
+  MessageSquare,
+  SquareArrowOutUpRight,
+  SquareTerminal,
+  Minimize2
+} from 'lucide-react'
 import { AgentTerminalPreview } from '@/components/dashboard-popout/AgentTerminalPreview'
 import { revealDashboardAgent } from '@/components/dashboard/reveal-dashboard-agent'
 import { Button } from '@/components/ui/button'
@@ -7,7 +13,8 @@ import type { WorktreeStatus } from '@/lib/worktree-status'
 import type { TerminalAgentModel } from '../../../../shared/dudu-ade-terminal-models'
 import type { BoardCardGeometry } from './board-layout-state'
 import type { BoardTerminal } from './board-terminal-listing'
-import { AgentStatusChip, ModelBadge } from './BoardAgentBadges'
+import { AgentStatusChip } from './BoardAgentBadges'
+import { ModelChip } from './ModelChip'
 import { BoardCardFrame } from './BoardCardFrame'
 import { BoardCardLabel } from './BoardCardLabel'
 import { BoardChatLive, CHAT_RAIL_MIN_WIDTH } from './BoardChatLive'
@@ -17,6 +24,8 @@ import { useDuduAdeStore } from './dudu-ade-store'
 import { isStationaryClick } from './board-terminal-focus'
 import { BoardSurfaceToggle } from './BoardSurfaceToggle'
 import { AgentControls } from './AgentControls'
+import { BoardActivityBand } from './BoardActivityBand'
+import { paneKeyOf } from './board-agent-labels'
 import { useBoardCardInputFocus, useUnscaledTerminalMouse } from './use-unscaled-terminal-mouse'
 import { useAppStore } from '@/store'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal-scrollback-policy'
@@ -25,7 +34,11 @@ import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/termi
  * Replays a click on the terminal under the lock layer: a move first so xterm finds the link under the pointer,
  * then press and release on the next frame. Text without a link just gets an ordinary click.
  */
-export async function clickThroughToTerminal(lock: HTMLElement, x: number, y: number): Promise<void> {
+export async function clickThroughToTerminal(
+  lock: HTMLElement,
+  x: number,
+  y: number
+): Promise<void> {
   lock.style.pointerEvents = 'none'
   const target = document.elementFromPoint(x, y)
   lock.style.pointerEvents = ''
@@ -34,7 +47,15 @@ export async function clickThroughToTerminal(lock: HTMLElement, x: number, y: nu
   }
   const fire = (type: string): void => {
     target.dispatchEvent(
-      new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons: type === 'mousedown' ? 1 : 0 })
+      new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        clientX: x,
+        clientY: y,
+        button: 0,
+        buttons: type === 'mousedown' ? 1 : 0
+      })
     )
   }
   fire('mousemove')
@@ -145,12 +166,21 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
       subtitle={workspaceName}
       badges={
         <div className="flex shrink-0 items-center gap-1">
-          <ModelBadge model={model} />
+          <ModelChip terminal={terminal} model={model} />
           <AgentStatusChip status={status} unread={unread} />
         </div>
       }
       actions={
         <>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="다른 AI 에게 넘기기"
+            title="다른 AI 에게 넘기기"
+            onClick={() => useDuduAdeStore.getState().setHandoffFrom(terminal.key)}
+          >
+            <Forward />
+          </Button>
           <AgentControls terminal={terminal} model={model} />
           <BoardSurfaceToggle terminal={terminal} />
           {fitPty ? (
@@ -176,57 +206,62 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
         </>
       }
     >
-      {/* Always mounted, so the mouse fix attaches even when the pane connects later. */}
-      <div ref={bodyRef} className="relative h-full">
-        {terminal.chat ? (
-          <BoardChatLive
-            worktreeId={terminal.worktreeId}
-            tabId={terminal.tabId}
-            sessionId={terminal.chat.sessionId}
-            focused={focused}
-            onScreen={onScreen}
-            wide={geometry.w >= CHAT_RAIL_MIN_WIDTH}
-          />
-        ) : live && terminal.ptyId ? (
-          // Scaled until the user resizes the card; then the PTY follows the card on release.
-          // Remounting on a switch back drops the size claim, which hands the PTY back to the real pane.
-          <AgentTerminalPreview
-            key={fitPty ? 'fit' : 'scaled'}
-            ptyId={terminal.ptyId}
-            className="h-full"
-            claimPtyGrid={fitPty}
-            replayRows={scrollbackRows}
-            scrollbackBufferRows={scrollbackRows}
-            gridClaimToken={fitPty ? `${geometry.w}x${geometry.h}@${fontSize}` : undefined}
-            focusOnConnect={false}
-            openLinksOnClick
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-            {DUDU_ADE_COPY.terminalOffline}
-          </div>
-        )}
-        {focused ? null : (
-          // Locked: wheel and pinch reach the board, nothing reaches the terminal until a click.
-          <div
-            data-board-terminal-locked
-            className="absolute inset-0 z-10 cursor-pointer"
-            title={DUDU_ADE_COPY.focusTerminal}
-            onPointerDown={(event) => {
-              pressAt.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
-            }}
-            onPointerUp={(event) => {
-              const press = pressAt.current
-              pressAt.current = null
-              if (press && isStationaryClick(press, { x: event.clientX, y: event.clientY })) {
-                // The first click also reaches a link under it, so a link opens without a second click.
-                void clickThroughToTerminal(event.currentTarget, event.clientX, event.clientY).then(
-                  () => onActivate(terminal.key)
-                )
-              }
-            }}
-          />
-        )}
+      <div className="flex h-full flex-col">
+        <BoardActivityBand paneKey={paneKeyOf(terminal)} />
+        {/* Always mounted, so the mouse fix attaches even when the pane connects later. */}
+        <div ref={bodyRef} className="relative min-h-0 flex-1">
+          {terminal.chat ? (
+            <BoardChatLive
+              worktreeId={terminal.worktreeId}
+              tabId={terminal.tabId}
+              sessionId={terminal.chat.sessionId}
+              focused={focused}
+              onScreen={onScreen}
+              wide={geometry.w >= CHAT_RAIL_MIN_WIDTH}
+            />
+          ) : live && terminal.ptyId ? (
+            // Scaled until the user resizes the card; then the PTY follows the card on release.
+            // Remounting on a switch back drops the size claim, which hands the PTY back to the real pane.
+            <AgentTerminalPreview
+              key={fitPty ? 'fit' : 'scaled'}
+              ptyId={terminal.ptyId}
+              className="h-full"
+              claimPtyGrid={fitPty}
+              replayRows={scrollbackRows}
+              scrollbackBufferRows={scrollbackRows}
+              gridClaimToken={fitPty ? `${geometry.w}x${geometry.h}@${fontSize}` : undefined}
+              focusOnConnect={false}
+              openLinksOnClick
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+              {DUDU_ADE_COPY.terminalOffline}
+            </div>
+          )}
+          {focused ? null : (
+            // Locked: wheel and pinch reach the board, nothing reaches the terminal until a click.
+            <div
+              data-board-terminal-locked
+              className="absolute inset-0 z-10 cursor-pointer"
+              title={DUDU_ADE_COPY.focusTerminal}
+              onPointerDown={(event) => {
+                pressAt.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
+              }}
+              onPointerUp={(event) => {
+                const press = pressAt.current
+                pressAt.current = null
+                if (press && isStationaryClick(press, { x: event.clientX, y: event.clientY })) {
+                  // The first click also reaches a link under it, so a link opens without a second click.
+                  void clickThroughToTerminal(
+                    event.currentTarget,
+                    event.clientX,
+                    event.clientY
+                  ).then(() => onActivate(terminal.key))
+                }
+              }}
+            />
+          )}
+        </div>
       </div>
     </BoardCardFrame>
   )

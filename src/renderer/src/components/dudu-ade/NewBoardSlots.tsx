@@ -13,7 +13,7 @@ const NO_SLOTS_NOTE =
 const EMPTY_SLOT_NOTE =
   '자리만 표시해 둡니다. 나중에 "보드에 없는 창 추가"에서 창을 옮길 수 있습니다.'
 const SELECT =
-  'h-7 rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-ring'
+  'h-7 max-w-full min-w-0 rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-ring'
 
 /** One row per window place: pick an open window, open a new terminal, or leave the place empty. */
 export function NewBoardSlots({
@@ -23,6 +23,7 @@ export function NewBoardSlots({
   live,
   boardsOf,
   worktrees,
+  workspaceLabel = '작업 공간',
   newChoice
 }: {
   plan: TemplatePlan
@@ -32,6 +33,8 @@ export function NewBoardSlots({
   /** Names of the boards a window is already on. */
   boardsOf: (key: string) => string[]
   worktrees: readonly TemplateWorktree[]
+  /** What the place to start in is called: a folder for documents, a repository and branch for code. */
+  workspaceLabel?: string
   newChoice: (index: number) => SlotChoice
 }): React.JSX.Element {
   const slots = plan.slots ?? []
@@ -72,7 +75,7 @@ export function NewBoardSlots({
                     )
                   }
                   className={cn(
-                    'rounded-md border px-2 py-1 text-2xs disabled:opacity-40',
+                    'rounded-md border px-2.5 py-1 text-2xs whitespace-nowrap disabled:opacity-40',
                     choice.mode === mode
                       ? 'border-primary bg-primary/10 text-foreground'
                       : 'border-border text-muted-foreground hover:text-foreground'
@@ -146,10 +149,14 @@ export function NewBoardSlots({
                       ))}
                     </select>
                   ) : null}
+                  <span className="self-center text-2xs text-muted-foreground">
+                    {workspaceLabel}
+                  </span>
                   <select
                     className={cn(SELECT, 'max-w-56')}
                     value={choice.worktreeId}
-                    aria-label="작업 공간"
+                    aria-label={workspaceLabel}
+                    title={workspaceLabel}
                     onChange={(event) =>
                       onChange(index, { ...choice, worktreeId: event.target.value })
                     }

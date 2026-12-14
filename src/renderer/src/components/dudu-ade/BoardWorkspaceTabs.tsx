@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
 import { Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
@@ -31,7 +32,7 @@ export function BoardWorkspaceTabs(): React.JSX.Element {
                 className="h-5 w-28 rounded border border-border bg-background px-1 text-xs outline-none"
                 defaultValue={board.name}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
+                  if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {
                     event.currentTarget.blur()
                   } else if (event.key === 'Escape') {
                     setEditingId(null)
@@ -49,7 +50,8 @@ export function BoardWorkspaceTabs(): React.JSX.Element {
               <button
                 type="button"
                 title={DUDU_ADE_COPY.renameHint}
-                onClick={() => switchBoard(board.id)}
+                // The board already open renames on a click; another board opens first.
+                onClick={() => (active ? setEditingId(board.id) : switchBoard(board.id))}
                 onDoubleClick={() => setEditingId(board.id)}
               >
                 {board.name}

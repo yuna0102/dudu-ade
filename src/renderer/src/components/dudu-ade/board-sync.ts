@@ -72,7 +72,12 @@ export function syncBoardTerminals(
   const categories: BoardCategory[] = [...board.categories]
   const categoryOf = { ...board.categoryOf }
   for (const terminal of terminals) {
-    if (terminal.categoryName === null || terminal.key in categoryOf) {
+    // A board that does not take every window (template boards) only files the windows placed on it.
+    if (
+      terminal.categoryName === null ||
+      terminal.key in categoryOf ||
+      (!board.autoAddTerminals && !(terminal.key in board.cards))
+    ) {
       continue
     }
     // A renamed area still takes the windows it was made for.
@@ -90,6 +95,19 @@ export function syncBoardTerminals(
     }
     categoryOf[terminal.key] = category.id
     changed = true
+  }
+
+  // Areas an earlier build made on such boards for windows that are not there: no frame, no members.
+  if (!board.autoAddTerminals) {
+    const autoNames = new Set(terminals.map((terminal) => terminal.categoryName))
+    const members = new Set(Object.values(categoryOf))
+    const kept = categories.filter(
+      (category) => category.rect || members.has(category.id) || !autoNames.has(category.name)
+    )
+    if (kept.length !== categories.length) {
+      categories.splice(0, categories.length, ...kept)
+      changed = true
+    }
   }
 
   const hidden = new Set(board.hiddenKeys)

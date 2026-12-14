@@ -29,9 +29,7 @@ describe('board templates', () => {
         expect(slot.at.y + slot.at.h).toBeLessThanOrEqual(area.y + area.h)
       }
       const words = JSON.stringify([plan, BOARD_TEMPLATES])
-      expect(words).not.toMatch(
-        /Fable|Opus|Gemini|Grok 답|지금까지 쓰던/
-      )
+      expect(words).not.toMatch(/Fable|Opus|Gemini|Grok 답|지금까지 쓰던/)
     }
   })
 

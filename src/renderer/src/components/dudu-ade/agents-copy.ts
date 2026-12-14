@@ -39,8 +39,6 @@ export const AGENTS_COPY = {
 export const AGENT_CONTROLS_COPY = {
   menu: '모델과 사용량',
   unknownModel: '모델 확인 중',
-  changeModel: '모델 바꾸기',
-  changeEffort: '생각 수준 바꾸기',
   usage: '사용량 보기',
   cost: '토큰 비용 보기',
   compact: '대화 압축(compact)',

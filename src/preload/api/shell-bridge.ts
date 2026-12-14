@@ -1,5 +1,11 @@
+import type { SharedInstructionStatus } from '../../shared/dudu-ade-shared-instructions'
 import type { SkillSummary } from '../../shared/dudu-ade-skills'
-import type { AgentActivity, CodeFileRead, GitGraph } from '../../shared/dudu-ade-code-board'
+import type {
+  AgentActivity,
+  AgentToolUse,
+  CodeFileRead,
+  GitGraph
+} from '../../shared/dudu-ade-code-board'
 import type { RepoIconPickResult } from '../../shared/repo-icon-pick-failure-copy'
 import { ipcRenderer } from 'electron'
 import type {
@@ -142,7 +148,8 @@ export const shellApi = {
   duduAdeAgentInstructions: (): Promise<AgentInstructionFile[]> =>
     ipcRenderer.invoke('duduAde:agentInstructions'),
 
-  duduAdeAgentSkills: (): Promise<AgentInstructionFile[]> => ipcRenderer.invoke('duduAde:agentSkills'),
+  duduAdeAgentSkills: (): Promise<AgentInstructionFile[]> =>
+    ipcRenderer.invoke('duduAde:agentSkills'),
 
   duduAdeAgentTools: (): Promise<AgentToolStatus[]> => ipcRenderer.invoke('duduAde:agentTools'),
 
@@ -169,10 +176,35 @@ export const shellApi = {
 
   duduAdeAgentActivity: (): Promise<AgentActivity[]> => ipcRenderer.invoke('duduAde:agentActivity'),
 
-  duduAdeGitGraph: (repo: string): Promise<GitGraph> => ipcRenderer.invoke('duduAde:gitGraph', repo),
+  duduAdeGitGraph: (repo: string): Promise<GitGraph> =>
+    ipcRenderer.invoke('duduAde:gitGraph', repo),
 
   duduAdePickCodeFile: (): Promise<string | null> => ipcRenderer.invoke('duduAde:pickCodeFile'),
 
   duduAdeReadCodeFile: (path: string): Promise<CodeFileRead> =>
-    ipcRenderer.invoke('duduAde:readCodeFile', path)
+    ipcRenderer.invoke('duduAde:readCodeFile', path),
+
+  duduAdeAgentToolUses: (): Promise<AgentToolUse[]> => ipcRenderer.invoke('duduAde:agentToolUses'),
+
+  duduAdeExcludeRelayDir: (repo: string): Promise<boolean> =>
+    ipcRenderer.invoke('duduAde:excludeRelayDir', repo),
+
+  duduAdeSharedInstructions: (repo: string): Promise<SharedInstructionStatus | null> =>
+    ipcRenderer.invoke('duduAde:sharedInstructions', repo),
+
+  duduAdeLinkSharedInstructions: (repo: string): Promise<SharedInstructionStatus | null> =>
+    ipcRenderer.invoke('duduAde:linkSharedInstructions', repo),
+
+  duduAdeReadShared: (repo: string, name: string): Promise<BoardMarkdownRead> =>
+    ipcRenderer.invoke('duduAde:readShared', repo, name),
+
+  duduAdeWriteShared: (args: {
+    repo: string
+    name: string
+    content: string
+    expectedMtime: number | null
+  }): Promise<BoardMarkdownWrite> => ipcRenderer.invoke('duduAde:writeShared', args),
+
+  duduAdeUnlinkShared: (repo: string, name: string): Promise<SharedInstructionStatus | null> =>
+    ipcRenderer.invoke('duduAde:unlinkShared', repo, name)
 } satisfies PreloadApi['shell']

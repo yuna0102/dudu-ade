@@ -42,6 +42,11 @@ function reachBy(other: LinkEnd): string {
     : `상대 창 이름은 ${other.name} 이다. 보낼 때마다 \`orca terminal list\` 로 제목이 ${other.name} 인 창의 handle 을 찾아서 \`orca terminal send --terminal <handle> --text ... --enter\` 로 보낸다(지금 handle 은 참고용 ${other.handle}, 재시작하면 바뀌니 적어 두지 않는다)`
 }
 
+/** Appended to a one-off handoff: how the receiving window sends its result back. */
+export function replyHow(from: LinkEnd): string {
+  return `끝나면 결과를 같은 양식으로 돌려준다. ${reachBy(from)}.`
+}
+
 const STALE_HANDLE_NOTE = ' 전에 받은 안내나 메모에 적어 둔 handle 이 있으면 지우고 이 방법을 쓴다.'
 
 /** What the sending window is told: the rule, the form, and how to reach the other window. It judges and sends by itself. */

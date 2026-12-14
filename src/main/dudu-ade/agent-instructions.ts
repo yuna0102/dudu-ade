@@ -91,8 +91,8 @@ export async function listInstructionFiles(
 /** The `description:` of a SKILL.md front matter: one line, quoted, or a folded block (`>` / `|`). */
 export function frontmatterDescription(text: string): string | undefined {
   const lines = text.split('\n')
-  const at = lines.findIndex((line) => /^description:/.test(line))
-  if (at < 0) {
+  const at = lines.findIndex((line) => line.startsWith('description:'))
+  if (at === -1) {
     return undefined
   }
   let value = lines[at].replace(/^description:\s*/, '').trim()

@@ -85,7 +85,27 @@ export type TemplatePlan = {
 
 /** Areas, cards and window places of a built-in kind. */
 export function templatePlan(kind: BoardKind, worktrees: TemplateWorktree[] = []): TemplatePlan {
-  return { ...plan(kind, worktrees), slots: TEMPLATE_SLOTS[kind] ?? [] }
+  return withTeamCards(kind, { ...plan(kind, worktrees), slots: TEMPLATE_SLOTS[kind] ?? [] })
+}
+
+/** Every built-in kind but free starts with the teamwork cards in their own area at the right; each can be removed. */
+function withTeamCards(kind: BoardKind, base: TemplatePlan): TemplatePlan {
+  if (kind === 'free') {
+    return base
+  }
+  const x = Math.max(0, ...base.areas.map((area) => area.x + area.w)) + 80
+  const area = base.areas.length
+  const at = (y: number, h: number): BoardCardGeometry => ({ x: x + 20, y: y + 50, w: 480, h })
+  return {
+    ...base,
+    areas: [...base.areas, { name: '협업 현황', x, y: 0, w: 520, h: 1460 }],
+    pieces: [
+      ...base.pieces,
+      { area, note: { kind: 'decisions', items: [] }, at: at(0, 380) },
+      { area, note: { kind: 'tools', items: [] }, at: at(440, 460) },
+      { area, note: { kind: 'shared', items: [] }, at: at(960, 420) }
+    ]
+  }
 }
 
 /** Zoom that shows the whole layout on a typical board screen. */

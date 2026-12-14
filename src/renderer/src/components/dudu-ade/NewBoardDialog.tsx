@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { useMemo, useState } from 'react'
 import { ArrowLeft, Loader2, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -9,14 +10,14 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
-import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
 import { useAppStore } from '@/store'
 import { layoutAiBoard } from './board-ai-layout'
+import { launchAgentWindow } from './launch-agent-window'
 import {
   createBoardWithWindows,
   defaultChoices,
   uniqueWindowName,
+  usableChoices,
   type SlotChoice
 } from './board-create'
 import {
@@ -29,6 +30,7 @@ import {
 import { BoardTemplatePreview } from './BoardTemplatePreview'
 import { useDuduAdeStore } from './dudu-ade-store'
 import { NewBoardSlots } from './NewBoardSlots'
+import { useWorktreeChoices } from './worktree-choices'
 
 type Step = 'gallery' | 'describe' | 'windows'
 type Draft = { kind: BoardKind; name: string; plan: TemplatePlan }
@@ -36,7 +38,9 @@ type Draft = { kind: BoardKind; name: string; plan: TemplatePlan }
 const EXAMPLE =
   '예: 기획 창이 기능 명세를 쓰면 개발 창이 구현하고, 다른 모델이 반론을 단 뒤 내가 승인하는 흐름. 명세 문서, 진행 칸반, 승인 체크리스트가 보이면 좋겠어요.'
 
-const shellQuote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`
+/** Boards about code pick a branch checkout; every other board only needs a folder. */
+const branchMode = (kind: BoardKind): boolean =>
+  kind === 'code' || kind === 'compare' || kind === 'custom'
 
 /** + 새 보드: pick a template (or describe one), fill its window places, then the board is made. */
 export function NewBoardDialog({
@@ -48,16 +52,24 @@ export function NewBoardDialog({
 }): React.JSX.Element {
   const workspaces = useDuduAdeStore((s) => s.workspaces)
   const live = useDuduAdeStore((s) => s.liveWindows)
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const workspaceChoices = useWorktreeChoices()
   const worktrees = useMemo(
-    () =>
-      Object.values(worktreesByRepo)
-        .flat()
-        .map((worktree) => ({ id: worktree.id, label: worktree.displayName })),
-    [worktreesByRepo]
+    () => workspaceChoices.map((choice) => ({ id: choice.id, label: choice.label })),
+    [workspaceChoices]
   )
+  // Work outside code needs only a folder: one entry per repository (its main checkout), named by the repository.
+  const folders = useMemo(
+    () =>
+      workspaceChoices
+        .filter((choice, index, all) => all.findIndex((c) => c.repo === choice.repo) === index)
+        .map((choice) => ({ id: choice.id, label: choice.repo })),
+    [workspaceChoices]
+  )
+  const activeRepo = workspaceChoices.find((choice) => choice.id === activeWorktreeId)?.repo
   const defaultWorktree = activeWorktreeId ?? worktrees[0]?.id ?? ''
+  const defaultFolder =
+    workspaceChoices.find((choice) => choice.repo === activeRepo)?.id ?? folders[0]?.id ?? ''
   const previews = useMemo(
     () => BOARD_TEMPLATES.map((template) => templatePlan(template.kind, worktrees)),
     [worktrees]
@@ -77,7 +89,13 @@ export function NewBoardDialog({
   }
   const choose = (next: Draft): void => {
     setDraft(next)
-    setChoices(defaultChoices(next.plan.slots ?? [], live, defaultWorktree))
+    setChoices(
+      defaultChoices(
+        next.plan.slots ?? [],
+        live,
+        branchMode(next.kind) ? defaultWorktree : defaultFolder
+      )
+    )
     setStep('windows')
   }
   const pickTemplate = (index: number): void => {
@@ -94,8 +112,10 @@ export function NewBoardDialog({
   const describe = async (): Promise<void> => {
     setBusy(true)
     setError(null)
-    const answer = await window.api.shell.duduAdeDesignBoard?.(description)
-    setBusy(false)
+    const answer = await window.api.shell
+      .duduAdeDesignBoard?.(description)
+      .catch(() => undefined)
+      .finally(() => setBusy(false))
     const laid = answer?.plan ? layoutAiBoard(answer.plan) : null
     if (!laid) {
       setError(
@@ -119,33 +139,28 @@ export function NewBoardDialog({
     ): string | null => {
       const name = uniqueWindowName(slot.role, taken)
       taken.add(name)
-      const flags =
-        choice.agent === 'claude'
-          ? [`-n ${shellQuote(name)}`, choice.model ? `--model ${choice.model}` : ''].join(' ')
-          : ''
-      const result = launchAgentInNewTab({
-        requestId: newAgentLaunchRequestId(),
+      return launchAgentWindow({
         agent: choice.agent,
+        model: choice.model,
         worktreeId: choice.worktreeId,
-        prompt: choice.prompt.trim() || undefined,
-        agentArgs: flags.trim() || null,
-        promptDelivery: 'submit-after-ready',
-        activate: false
+        name,
+        prompt: choice.prompt
       })
-      const tabId = result?.surface.kind === 'local-terminal' ? result.surface.tabId : null
-      if (tabId) {
-        useAppStore.getState().setTabCustomTitle(tabId, name)
-      }
-      return tabId
     }
-    createBoardWithWindows({
+    const usable = usableChoices(choices, new Set(live.map((window) => window.key)))
+    const failed = createBoardWithWindows({
       name: draft.name.trim() || draft.name,
       kind: draft.kind,
       worktrees,
       plan: draft.plan,
-      choices,
+      choices: usable,
       launch
     })
+    if (failed > 0) {
+      toast(
+        `새 터미널 ${failed}개를 열지 못했습니다. 보드에서 "보드에 없는 창 추가"로 다시 넣어 주세요.`
+      )
+    }
     close()
   }
 
@@ -161,7 +176,7 @@ export function NewBoardDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : !busy && close())}>
-      <DialogContent className="flex max-h-[85vh] max-w-4xl flex-col gap-3 overflow-hidden">
+      <DialogContent className="flex max-h-[88vh] w-[min(1080px,94vw)] flex-col gap-3 overflow-hidden sm:max-w-[min(1080px,94vw)]">
         <DialogHeader>
           <DialogTitle>
             {step === 'windows' && draft ? `${draft.name} 보드에 넣을 창` : '새 보드'}
@@ -176,7 +191,7 @@ export function NewBoardDialog({
         </DialogHeader>
 
         {step === 'gallery' ? (
-          <div className="min-h-0 overflow-y-auto pr-1">
+          <div className="min-h-0 overflow-y-auto scrollbar-sleek pr-1">
             <button
               type="button"
               onClick={() => setStep('describe')}
@@ -255,7 +270,7 @@ export function NewBoardDialog({
                 className="h-8 rounded-md border border-border bg-background px-2 text-sm outline-none focus:border-ring"
               />
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+            <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek pr-1">
               <NewBoardSlots
                 plan={draft.plan}
                 choices={choices}
@@ -264,9 +279,16 @@ export function NewBoardDialog({
                 }
                 live={live}
                 boardsOf={boardsOf}
-                worktrees={worktrees}
+                worktrees={branchMode(draft.kind) ? worktrees : folders}
+                workspaceLabel={
+                  branchMode(draft.kind) ? '작업 공간 (저장소 / 브랜치)' : '작업 폴더'
+                }
                 newChoice={(index) =>
-                  defaultChoices([draft.plan.slots![index]], [], defaultWorktree)[0]
+                  defaultChoices(
+                    [draft.plan.slots![index]],
+                    [],
+                    branchMode(draft.kind) ? defaultWorktree : defaultFolder
+                  )[0]
                 }
               />
             </div>

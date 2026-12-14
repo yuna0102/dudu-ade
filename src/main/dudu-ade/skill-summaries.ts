@@ -1,3 +1,4 @@
+import { parseJsonOr } from './agent-activity'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -62,9 +63,10 @@ export function registerSkillSummaryHandler(): void {
       name: file.label,
       description: file.description ?? ''
     }))
-    const cache = JSON.parse(
-      (await readFile(cacheFile(), 'utf8').catch(() => null)) ?? '{}'
-    ) as Record<string, Cached>
+    const cache = parseJsonOr(await readFile(cacheFile(), 'utf8').catch(() => null)) as Record<
+      string,
+      Cached
+    >
     const missing = skills.filter((skill) => cache[skill.name]?.hash !== hashOf(skill.description))
     if (missing.length > 0) {
       try {

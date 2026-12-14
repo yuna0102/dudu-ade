@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- Why: board shape and its geometry helpers are read together. */
+import type { BoardRelay } from './relay'
 import type { BoardAssetPanel } from './board-asset-panels'
 import type { AssetMeta } from './asset-meta'
 
@@ -44,6 +45,12 @@ export type BoardNoteKind =
   | 'git'
   | 'artifact'
   | 'markdown'
+  | 'code'
+  | 'gitgraph'
+  | 'shared'
+  | 'decisions'
+  | 'tools'
+  | 'image'
 
 export type BoardNoteItem = { id: string; text: string; done?: boolean; column?: number }
 
@@ -57,8 +64,10 @@ export type BoardNote = {
   /** artifact: what it is called, and a local page to preview beside or instead of the link. */
   title?: string
   localHtml?: string
-  /** markdown: the file the card reads and saves. */
+  /** markdown: the file the card reads and saves. image: the picture file shown. */
   filePath?: string
+  /** gitgraph, shared, tools: the repository (or worktree) folder the card shows. */
+  repoPath?: string
   /** kanban: column titles; absent means 할 일, 진행 중, 완료. */
   columns?: string[]
 }
@@ -89,6 +98,8 @@ export type BoardLayout = {
     at: BoardCardGeometry
     categoryId: string | null
     since: number
+    /** A handoff to a new window: the link line drawn from the sending card once the window is placed. */
+    link?: { from: string; label: string }
   }[]
   viewport: BoardViewport
   /** Card key: terminal pane key (worktree::tab::leaf), `asset:<id>` or `note:<id>`. */
@@ -124,6 +135,8 @@ export type BoardLayout = {
   assetMeta?: Record<string, AssetMeta>
   /** Lay everything out by category once the first terminals arrive. */
   arrangePending?: boolean
+  /** The relay running on this board, if any. */
+  relay?: BoardRelay
 }
 
 export type BoardWorkspaces = { activeId: string; boards: BoardLayout[] }

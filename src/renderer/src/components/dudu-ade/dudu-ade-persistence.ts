@@ -1,5 +1,9 @@
 // Renderer localStorage lives under this app's own userData, so it never touches the official Orca profile.
-export function readPersistedJson<T>(key: string, fallback: T, isValid: (value: unknown) => boolean): T {
+export function readPersistedJson<T>(
+  key: string,
+  fallback: T,
+  isValid: (value: unknown) => boolean
+): T {
   try {
     const raw = window.localStorage.getItem(key)
     if (!raw) {

@@ -9,7 +9,13 @@ import {
   Globe,
   RotateCw,
   StickyNote,
-  Type
+  Type,
+  FileCode2,
+  GitGraph,
+  Share2,
+  Bell,
+  Plug,
+  Image as ImageIcon
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
@@ -20,6 +26,13 @@ import type { BoardCardGeometry, BoardNote } from './board-layout-state'
 import { BoardCardFrame } from './BoardCardFrame'
 import { Checklist, Kanban, WebTile } from './BoardNoteBodies'
 import { BoardArtifactBody } from './BoardArtifactBody'
+import { CodeFileBody } from './CodeFileBody'
+import { useWorktreeChoices, WorktreeOptions } from './worktree-choices'
+import { GitGraphBody } from './GitGraphBody'
+import { SharedInstructionsBody } from './SharedInstructionsBody'
+import { DecisionsBody } from './DecisionsBody'
+import { ToolsBody } from './ToolsBody'
+import { ImageBody } from './ImageBody'
 import { BoardMarkdownBody } from './BoardMarkdownBody'
 import type { BoardCardChange } from './use-board-card-drag'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
@@ -36,7 +49,13 @@ const KIND_META: Record<BoardNote['kind'], { label: string; icon: typeof StickyN
   web: { label: '웹 타일', icon: Globe },
   git: { label: 'Git', icon: GitBranch },
   artifact: { label: '아티팩트', icon: FileBox },
-  markdown: { label: 'MD 문서', icon: FileText }
+  markdown: { label: 'MD 문서', icon: FileText },
+  code: { label: '코드 파일', icon: FileCode2 },
+  gitgraph: { label: 'Git 흐름', icon: GitGraph },
+  shared: { label: '공유 지침', icon: Share2 },
+  decisions: { label: '결정 대기', icon: Bell },
+  tools: { label: '외부 툴 상태', icon: Plug },
+  image: { label: '이미지', icon: ImageIcon }
 }
 
 export function noteKindLabel(kind: BoardNote['kind']): string {
@@ -79,7 +98,7 @@ function GitStatusBody({
   onWorktree: (worktreeId: string) => void
 }): React.JSX.Element {
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
-  const worktreeList = Object.values(worktreesByRepo).flat()
+  const choices = useWorktreeChoices()
   const worktree = worktreeId ? findWorktreeById(worktreesByRepo, worktreeId) : undefined
   const [status, setStatus] = useState<GitStatusResult | null>(null)
   const [failed, setFailed] = useState(false)
@@ -114,11 +133,7 @@ function GitStatusBody({
         onChange={(event) => onWorktree(event.target.value)}
       >
         <option value="">워크스페이스 선택</option>
-        {worktreeList.map((entry) => (
-          <option key={entry.id} value={entry.id}>
-            {entry.displayName || entry.path.split('/').pop()}
-          </option>
-        ))}
+        <WorktreeOptions choices={choices} value={(choice) => choice.id} />
       </select>
       {!worktree ? null : failed ? (
         <div className="text-muted-foreground">Git 상태를 불러오지 못했습니다</div>
@@ -214,6 +229,23 @@ export const BoardNoteCard = memo(function BoardNoteCard({
     body = <BoardArtifactBody note={note} />
   } else if (note.kind === 'markdown') {
     body = <BoardMarkdownBody filePath={note.filePath ?? ''} />
+  } else if (note.kind === 'code') {
+    body = <CodeFileBody filePath={note.filePath ?? ''} />
+  } else if (note.kind === 'image') {
+    body = <ImageBody filePath={note.filePath ?? ''} onFile={(filePath) => update({ filePath })} />
+  } else if (note.kind === 'decisions') {
+    body = <DecisionsBody />
+  } else if (note.kind === 'tools') {
+    body = <ToolsBody repoPath={note.repoPath} onRepo={(repoPath) => update({ repoPath })} />
+  } else if (note.kind === 'shared') {
+    body = (
+      <SharedInstructionsBody
+        repoPath={note.repoPath}
+        onRepo={(repoPath) => update({ repoPath })}
+      />
+    )
+  } else if (note.kind === 'gitgraph') {
+    body = <GitGraphBody repoPath={note.repoPath} onRepo={(repoPath) => update({ repoPath })} />
   } else {
     body = (
       <GitStatusBody

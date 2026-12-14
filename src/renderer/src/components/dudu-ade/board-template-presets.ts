@@ -26,13 +26,19 @@ export function plan(kind: BoardKind, worktrees: TemplateWorktree[]): TemplatePl
         areas: [
           { name: '진행 단계', x: 0, y: 0, w: 1400, h: 520 },
           { name: '브랜치 상태', x: 0, y: 600, w: 1400, h: 380 },
-          { name: '작업 창', x: 1480, y: 0, w: 1400, h: 980 }
+          { name: '작업 창', x: 1480, y: 0, w: 1400, h: 980 },
+          { name: 'Git 흐름', x: 0, y: 1060, w: 1400, h: 640 }
         ],
         pieces: [
           {
             area: 0,
             note: kanban(['질문', '구현', '테스트', '수정', '코드 리뷰', '승인 대기', '완료']),
             at: card(20, 50, 1360, 440)
+          },
+          {
+            area: 3,
+            note: { kind: 'gitgraph', items: [] },
+            at: card(20, 1110, 1360, 570)
           },
           ...repos.map((repo, index) => ({
             area: 1,
@@ -50,12 +56,12 @@ export function plan(kind: BoardKind, worktrees: TemplateWorktree[]): TemplatePl
         ],
         pieces: [
           { area: 0, note: web(), at: card(20, 50, 660, 820) },
-          { area: 0, note: web(), at: card(720, 50, 660, 820) },
+          { area: 0, note: { kind: 'image', items: [] }, at: card(720, 50, 660, 820) },
           { area: 1, note: web('http://localhost:5173'), at: card(1500, 50, 660, 820) },
           {
             area: 1,
             note: text(
-              '기획 문서는 MD 카드로 올려 시안 옆에 둡니다. Figma 주소를 웹 카드에 넣으면 시안이 바로 보입니다.'
+              'Figma 주소나 localhost 주소를 웹 카드에 넣으면 바로 보입니다. 이미지 파일은 보드나 이미지 카드에 끌어다 놓습니다. 기획 문서는 MD 카드로 올립니다.'
             ),
             at: card(2200, 50, 360, 160)
           }

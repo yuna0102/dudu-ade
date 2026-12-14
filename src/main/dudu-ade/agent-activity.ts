@@ -28,7 +28,7 @@ export function editsInLines(text: string, since: number): Edit[] {
     } catch {
       continue
     }
-    const at = typeof entry.timestamp === 'string' ? Date.parse(entry.timestamp) : NaN
+    const at = typeof entry.timestamp === 'string' ? Date.parse(entry.timestamp) : Number.NaN
     if (!(at >= since)) {
       continue
     }
@@ -50,7 +50,7 @@ export function editsInLines(text: string, since: number): Edit[] {
   return edits
 }
 
-async function tail(path: string): Promise<string> {
+export async function tail(path: string): Promise<string> {
   const handle = await open(path, 'r')
   try {
     const { size } = await handle.stat()
@@ -62,6 +62,16 @@ async function tail(path: string): Promise<string> {
     return start > 0 ? text.slice(text.indexOf('\n') + 1) : text
   } finally {
     await handle.close()
+  }
+}
+
+/** A JSON object, or an empty one when the file is missing or half-written. */
+export function parseJsonOr(text: string | null): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(text ?? '{}')
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+  } catch {
+    return {}
   }
 }
 
@@ -86,7 +96,7 @@ async function repoOf(file: string): Promise<{ root: string; gitPath: string } |
     }
     dir = dirname(dir)
   }
-  seen.forEach((entry) => repoCache.set(entry, null))
+  // Not cached: a folder can become a repository later.
   return null
 }
 
@@ -105,7 +115,7 @@ export async function branchOf(gitPath: string): Promise<string> {
   return /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? (head.slice(0, 7) || '?')
 }
 
-async function subagentLogs(
+export async function subagentLogs(
   logPath: string,
   since: number
 ): Promise<{ path: string; id: string; description: string }[]> {
@@ -118,13 +128,14 @@ async function subagentLogs(
     if (!info || info.mtimeMs < since) {
       continue
     }
-    const meta = JSON.parse(
-      (await readFile(path.replace(/\.jsonl$/, '.meta.json'), 'utf8').catch(() => null)) ?? '{}'
+    const meta = parseJsonOr(
+      await readFile(path.replace(/\.jsonl$/, '.meta.json'), 'utf8').catch(() => null)
     ) as { description?: unknown }
     found.push({
       path,
       id: basename(name, '.jsonl'),
-      description: typeof meta.description === 'string' ? meta.description.slice(0, 80) : '하위 작업'
+      description:
+        typeof meta.description === 'string' ? meta.description.slice(0, 80) : '하위 작업'
     })
   }
   return found

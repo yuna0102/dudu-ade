@@ -6,6 +6,7 @@ import {
   type BoardRect
 } from './board-layout-state'
 import { useDuduAdeStore } from './dudu-ade-store'
+import { droppedImagePaths } from './ImageBody'
 
 /** Dropping an asset on open board makes a free card, filed into the area under it. */
 export function useBoardAssetDrop(args: {
@@ -18,7 +19,10 @@ export function useBoardAssetDrop(args: {
   const { frames, toBoardPoint } = args
   return {
     onDragOver: (event) => {
-      if (event.dataTransfer.types.includes(ASSET_DRAG_TYPE)) {
+      if (
+        event.dataTransfer.types.includes(ASSET_DRAG_TYPE) ||
+        event.dataTransfer.types.includes('Files')
+      ) {
         event.preventDefault()
         event.dataTransfer.dropEffect = 'copy'
       }
@@ -26,6 +30,17 @@ export function useBoardAssetDrop(args: {
     onDrop: (event) => {
       const assetId = event.dataTransfer.getData(ASSET_DRAG_TYPE)
       if (!assetId) {
+        // Image files from Finder become image cards, side by side where they were dropped.
+        const images = droppedImagePaths(event.dataTransfer.files)
+        if (images.length > 0) {
+          event.preventDefault()
+          const point = toBoardPoint(event.clientX, event.clientY)
+          for (const [index, filePath] of images.entries()) {
+            useDuduAdeStore
+              .getState()
+              .addNote('image', { x: point.x - 240 + index * 500, y: point.y - 200 }, { filePath })
+          }
+        }
         return
       }
       event.preventDefault()
