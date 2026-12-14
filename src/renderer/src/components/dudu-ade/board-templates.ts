@@ -1,5 +1,6 @@
 import { plan } from './board-template-presets'
 import { TEMPLATE_SLOTS } from './board-template-slots'
+import { withRelaySlots } from './board-template-relay'
 import {
   CATEGORY_COLORS,
   NOTE_KEY_PREFIX,
@@ -75,6 +76,10 @@ export type TemplateSlot = {
   at: BoardCardGeometry
   /** First message a new terminal gets; the user can edit it in the dialog. */
   prompt: string
+  /** The place's fixed name for the default relay; the shown role can be renamed without breaking its lines. */
+  key?: string
+  /** What the node takes on in the default relay; editable in the dialog. */
+  scope?: string
 }
 export type TemplatePlan = {
   areas: TemplateArea[]
@@ -85,7 +90,10 @@ export type TemplatePlan = {
 
 /** Areas, cards and window places of a built-in kind. */
 export function templatePlan(kind: BoardKind, worktrees: TemplateWorktree[] = []): TemplatePlan {
-  return withTeamCards(kind, { ...plan(kind, worktrees), slots: TEMPLATE_SLOTS[kind] ?? [] })
+  return withTeamCards(
+    kind,
+    withRelaySlots(kind, { ...plan(kind, worktrees), slots: TEMPLATE_SLOTS[kind] ?? [] })
+  )
 }
 
 /** Every built-in kind but free starts with the teamwork cards in their own area at the right; each can be removed. */

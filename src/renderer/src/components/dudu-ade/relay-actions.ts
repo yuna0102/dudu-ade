@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import { uniqueWindowName } from './board-create'
-import { newBoardId } from './board-layout-state'
 import { sendToCard } from './board-link-send'
 import type { BoardTerminal } from './board-terminal-listing'
 import { launchAgentWindow } from './launch-agent-window'
@@ -8,8 +7,6 @@ import { loadSkills, suggestSkills } from './skill-suggest'
 import {
   headOf,
   memberOf,
-  nextFile,
-  parseNext,
   reportPrompt,
   resultFile,
   runningNodes,
@@ -19,6 +16,7 @@ import {
   type RelayNode
 } from './relay'
 import { ensureLinks } from './relay-head'
+import { parseEvidence } from './relay-evidence'
 import { relayRelations } from './relay-process'
 import { patchNode, relayNow, setRelay, store, terminalOf } from './relay-store'
 
@@ -95,6 +93,7 @@ export async function handOut(
           ask: ask.ask,
           batch,
           file: resultFile(relay, batch, `${node.id}-${node.role}`),
+          sentAt: Date.now(),
           state: 'running' as const
         }
       : node.state === 'waiting'
@@ -149,17 +148,64 @@ async function reportBatch(terminals: readonly BoardTerminal[], batch: number): 
   }
 }
 
-/** Records a node's progress; the batch's last finished node sends the report. */
-export function markNode(
+/** The node's result file, or null while it is not written yet. */
+const readResult = async (relay: BoardRelay, node: RelayNode): Promise<string | null> => {
+  if (!node.file || !relay.worktreePath) {
+    return ''
+  }
+  const read = await window.api.shell
+    .duduAdeReadCodeFile?.(`${relay.worktreePath}/${node.file}`)
+    .catch(() => null)
+  return read?.status === 'ok' ? read.content : null
+}
+
+/**
+ * Records a node's progress. A quiet window counts as done only once its result file exists, so a window that
+ * paused for a moment is not reported as finished. The batch's last finished node sends the report.
+ */
+export async function markNode(
   id: string,
   state: 'seen' | 'done',
-  terminals: readonly BoardTerminal[]
-): void {
-  patchNode(id, { state })
+  terminals: readonly BoardTerminal[],
+  /** The result file already read by the caller. */
+  content?: string
+): Promise<void> {
+  const before = relayNow()
+  const node = before?.nodes.find((n) => n.id === id)
+  if (state === 'done' && node?.state === 'done') {
+    return
+  }
+  const result =
+    content !== undefined
+      ? content
+      : state === 'done' && before && node
+        ? await readResult(before, node)
+        : ''
+  if (result === null) {
+    patchNode(id, { awaitingFile: true })
+    return
+  }
+  patchNode(id, {
+    state,
+    awaitingFile: undefined,
+    ...(state === 'done' ? { limited: undefined } : {}),
+    ...(result ? { evidence: parseEvidence(result) } : {})
+  })
   const relay = relayNow()
   const batch = relay?.nodes.find((n) => n.id === id)?.batch
   if (state === 'done' && relay && batch !== undefined && runningNodes(relay).length === 0) {
     void reportBatch(terminals, batch)
+  }
+}
+
+/** Nodes waiting for their result file: done as soon as it shows up. */
+export async function checkResults(terminals: readonly BoardTerminal[]): Promise<void> {
+  const relay = relayNow()
+  for (const node of relay?.nodes.filter((n) => n.awaitingFile) ?? []) {
+    const content = relay ? await readResult(relay, node) : null
+    if (content !== null) {
+      await markNode(node.id, 'done', terminals, content)
+    }
   }
 }
 
@@ -172,55 +218,12 @@ export function finishRunning(terminals: readonly BoardTerminal[]): void {
   }
   setRelay((r) => ({
     nodes: r.nodes.map((n) =>
-      n.state === 'running' || n.state === 'seen' ? { ...n, state: 'done' } : n
+      n.state === 'running' || n.state === 'seen'
+        ? { ...n, state: 'done', awaitingFile: undefined, limited: undefined }
+        : n
     )
   }))
   void reportBatch(terminals, batch)
-}
-
-/** Reads next.json once; new asks run, wait for the user, or end the run. A later goal goes on after done. */
-let reading = false
-
-export async function readNext(terminals: readonly BoardTerminal[]): Promise<void> {
-  if (reading) {
-    return
-  }
-  reading = true
-  try {
-    await readNextOnce(terminals)
-  } finally {
-    reading = false
-  }
-}
-
-async function readNextOnce(terminals: readonly BoardTerminal[]): Promise<void> {
-  const relay = relayNow()
-  if (!relay || runningNodes(relay).length > 0 || relay.proposal) {
-    return
-  }
-  const read = await window.api.shell
-    .duduAdeReadCodeFile?.(`${relay.worktreePath}/${nextFile(relay)}`)
-    .catch(() => null)
-  if (read?.status !== 'ok' || read.mtime <= relay.planMtime) {
-    return
-  }
-  const workers = relay.nodes.filter((n) => !n.conductor).map((n) => n.id)
-  const next = parseNext(read.content, workers)
-  setRelay(() => ({ planMtime: read.mtime }))
-  if (!next) {
-    toast('헤드가 쓴 next.json 을 읽지 못했습니다. 형식이나 노드 id 를 확인해 주세요')
-  } else if ('done' in next) {
-    setRelay(() => ({ done: next.done }))
-  } else if (relay.confirmEach || next.some((ask) => ask.pause)) {
-    setRelay((r) => ({
-      proposal: next.map((ask) => ({ ...ask, id: newBoardId() })),
-      nodes: r.nodes.map((n) =>
-        next.some((a) => a.node === n.id) ? { ...n, state: 'waiting' as const } : n
-      )
-    }))
-  } else {
-    await handOut(next, terminals)
-  }
 }
 
 /** Sends the user's own line straight into a node's terminal. */
@@ -233,6 +236,31 @@ export async function quickSend(
   const sent = !!terminal && (await sendToCard(terminal, text).catch(() => false))
   toast(sent ? `${node.role} 터미널에 보냈습니다` : '터미널에 보내지 못했습니다')
   return sent
+}
+
+/** A node's AI hit its usage limit (true) or the limit lifted (false); a lifted limit tells the window to go on. */
+export async function setLimited(
+  id: string,
+  limited: boolean,
+  terminals: readonly BoardTerminal[]
+): Promise<void> {
+  const node = relayNow()?.nodes.find((n) => n.id === id)
+  if (!node || !!node.limited === limited) {
+    return
+  }
+  patchNode(id, { limited: limited || undefined })
+  const terminal = !limited ? terminalOf(node, terminals) : undefined
+  if (terminal) {
+    const sent = await sendToCard(
+      terminal,
+      '[릴레이] 사용 한도가 풀렸습니다. 멈춘 곳부터 하던 일을 이어서 진행해 주세요.'
+    ).catch(() => false)
+    toast(
+      sent
+        ? `${node.role}: 한도가 풀려 이어서 진행합니다`
+        : `${node.role} 터미널에 재개를 보내지 못했습니다`
+    )
+  }
 }
 
 /** Stops the relay; every window and board link stays. */

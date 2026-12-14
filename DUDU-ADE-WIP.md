@@ -269,3 +269,18 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 - 산출물: 카드 산출물 + 결과 md + 에이전트가 고친 코드(`node-outputs.ts`). 코드는 `openInExternalEditor`(code 기본, cursor 선택)
 - RelayNodeEditor.tsx 삭제. 가이드 버전 2026-12-14e
 - 남은 것: 보드 템플릿(앱 코드, UX, 전략)에 기본 프로세스 자동 넣기는 아직 안 함
+
+## 26. 1214 오후: 템플릿 기본 릴레이, 자가 평가 문서
+
+- `board-template-relay.ts`: 코드, 기획과 디자인, 의사결정, 파이프라인 템플릿에 "헤드" 등 릴레이용 창 자리 추가(오른쪽 "릴레이 터미널" 칸). 보드 만들 때 채운 자리로 릴레이 생성(`board-create.ts`), 헤드가 보드에 뜨면 작업 폴더 설정과 프로세스 알림(`relay-head.ts setupFromHead`)
+- 자가 평가와 개선안, 최근 1개월 자료 기반 제안: `~/projects/_out/dudu-ade/1214-자가평가-개선안/index.html`
+- 사용자 설정: Pixel Agent Desk 가 넣는 HTTP 훅을 SessionStart 에서 지우는 `~/.claude/hooks/strip-pixel-http-hooks.py` 등록(조용한 curl 훅은 유지)
+- 14:41 빌드, 커밋 전
+
+## 27. 1214 저녁: 자가 평가 개선안 3단계 반영 (3-6 대신 굵은 선과 선별 색, 모양)
+
+- 1단계: 릴레이 오른쪽 도킹(접으면 알약, 넓게 토글, 노드 고르면 보드 터미널 강조), 결과 파일 생겨야 완료(awaitingFile, main 에서 .dudu-relay/*.md 읽기 허용), 툴바 받은편지함(InboxButton, use-inbox-items), 연결선 굵게와 선별 color, lineStyle(link-style.ts)
+- 2단계: 노드 사용량 막대와 한도 자동 재개(relay-usage.ts, setLimited), 멈춘 노드 다시 보내기(relay-resume.ts), 새 보드 단계 설정(템플릿, 창과 역할, 기본 릴레이)과 역할 이름 편집(TemplateSlot.key), 데스크 창 추천(fitsSlot), Gemini/Codex 모델 표시, 되돌리기 알림, 예전 릴레이 안내
+- 3단계: 증거 묶음(relay-evidence.ts, 결과 파일 형식 고정), 사람 확인 필요와 높은 위험도를 받은편지함으로, 리뷰 상한, 파일 겹침 경고(relay-conflicts.ts), 검증자와 관찰 노드 프리셋, 추가 메뉴 검색, 서브에이전트 부모 표시, 가이드 2026-12-14f
+- Gemini CLI 개인 로그인 중단으로 모든 gemini 실행을 antigravity(agy)로(launch-agent-in-new-tab.ts)
+- 못 한 것: 노드별 토큰 비용(앱에 데이터 없음, 계정 사용률로 대체), 서브에이전트 개별 정지, 웹 타일 로그인 분할 보기

@@ -1,6 +1,6 @@
-import type { TerminalTabActivityStatus } from '@/components/tab-bar/terminal-tab-activity-status'
 import type { SlotAgent } from './board-templates'
 import { readPersistedJson, writePersistedJsonSoon } from './dudu-ade-persistence'
+import { EVIDENCE_FORMAT, type Evidence } from './relay-evidence'
 
 /** One AI the conductor may hand work to, with what it is good at. */
 export type RelayMember = {
@@ -55,6 +55,14 @@ export type RelayNode = {
   ask?: string
   file?: string
   batch?: number
+  /** The window went quiet but its result file is not there yet; done once the file shows up. */
+  awaitingFile?: boolean
+  /** Its AI hit the usage limit while working; it is told to go on once the limit lifts. */
+  limited?: boolean
+  /** When its ask was last sent; a window gets a minute to start before it counts as stuck. */
+  sentAt?: number
+  /** Read from its result file once done: files, reason, tests, risk, what needs a person. */
+  evidence?: Evidence
 }
 
 export const MAX_PARALLEL = 4
@@ -87,6 +95,8 @@ export type BoardRelay = {
   batch: number
   /** What the head was last told about the process; a change asks to tell it again. */
   told?: string
+  /** Hand-outs wait for the user while this many review items sit in the inbox (0 = no limit). */
+  reviewLimit?: number
   done?: string
 }
 
@@ -219,7 +229,8 @@ export function workerPrompt(
     mine.length > 0 ? '연결 규칙:' : '',
     ...mine.map((r) => relationLine(relay, r)),
     `요청: ${node.ask ?? ''}`,
-    `끝나면: 결과를 ${node.file} 에 정리해 주세요(결정, 바꾼 파일, 남은 문제, 다른 노드에게 묻고 싶은 것). ${relayDir(relay)} 폴더는 커밋하지 않습니다`
+    `끝나면: 결과를 ${node.file} 에 아래 형식으로 정리해 주세요. ${relayDir(relay)} 폴더는 커밋하지 않습니다`,
+    EVIDENCE_FORMAT
   ]
     .filter(Boolean)
     .join('\n')
@@ -277,24 +288,4 @@ export function parseNext(
   const asks = list.map((item) => askOf(item, nodes))
   const unique = new Set(asks.map((ask) => ask?.node)).size === asks.length
   return unique && asks.every((ask) => ask !== null) ? (asks as RelayAsk[]) : null
-}
-
-const BUSY: ReadonlySet<TerminalTabActivityStatus> = new Set([
-  'working',
-  'permission',
-  'monitoring'
-])
-
-/** A running node's window was seen working, then went quiet: it is done. */
-export function relayTick(
-  step: Pick<RelayNode, 'state'>,
-  status: TerminalTabActivityStatus | undefined
-): 'seen' | 'done' | null {
-  if (step.state === 'running') {
-    return status === 'working' ? 'seen' : null
-  }
-  if (step.state === 'seen') {
-    return status && BUSY.has(status) ? null : 'done'
-  }
-  return null
 }

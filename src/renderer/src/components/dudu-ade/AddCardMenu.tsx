@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { toast } from 'sonner'
 import {
   DropdownMenuItem,
@@ -21,6 +22,7 @@ export function AddCardMenu({
   onAddNote: (kind: BoardNoteKind, note?: Partial<BoardNote>) => string
   onPick: (kind: 'artifact' | 'markdown') => void
 }): React.JSX.Element {
+  const [query, setQuery] = useState('')
   const run = (action: AddAction): void => {
     const store = useDuduAdeStore.getState()
     if (action.type === 'note') {
@@ -49,30 +51,50 @@ export function AddCardMenu({
       {label}
     </DropdownMenuItem>
   )
+  const all = ADD_GROUPS.flatMap((group) => [...group.items, ...(group.sub?.items ?? [])])
+  const found = query.trim()
+    ? all.filter((entry) => entry.label.toLowerCase().includes(query.trim().toLowerCase()))
+    : null
   return (
     <>
-      {ADD_GROUPS.map((group) => (
-        <DropdownMenuSub key={group.label}>
-          <DropdownMenuSubTrigger>
-            <group.icon />
-            {group.label}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-72">
-            {group.items.map(item)}
-            {group.sub && (
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <group.sub.icon />
-                  {group.sub.label}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-56">
-                  {group.sub.items.map(item)}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            )}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-      ))}
+      <input
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        // The menu's type-to-select would steal the letters typed here.
+        onKeyDown={(event) => event.key !== 'Escape' && event.stopPropagation()}
+        placeholder="카드 찾기 (예: 칸반, 이미지, git)"
+        aria-label="카드 찾기"
+        className="mx-1 mb-1 h-7 w-[calc(100%-8px)] rounded-md border border-border bg-transparent px-2 text-xs outline-none focus:border-ring"
+      />
+      {found &&
+        (found.length > 0 ? (
+          found.map(item)
+        ) : (
+          <div className="px-2 py-1.5 text-xs text-muted-foreground">맞는 카드가 없습니다</div>
+        ))}
+      {!found &&
+        ADD_GROUPS.map((group) => (
+          <DropdownMenuSub key={group.label}>
+            <DropdownMenuSubTrigger>
+              <group.icon />
+              {group.label}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-72">
+              {group.items.map(item)}
+              {group.sub && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <group.sub.icon />
+                    {group.sub.label}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-56">
+                    {group.sub.items.map(item)}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        ))}
     </>
   )
 }

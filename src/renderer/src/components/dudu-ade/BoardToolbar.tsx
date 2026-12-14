@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AddCardMenu } from './AddCardMenu'
+import { InboxButton } from './InboxButton'
 import {
   Eye,
   FolderPlus,
@@ -237,6 +238,7 @@ export function BoardToolbar({
           <AddCardMenu onAddNote={onAddNote} onPick={setPicker} />
         </DropdownMenuContent>
       </DropdownMenu>
+      <InboxButton />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

@@ -9,8 +9,8 @@ import { outRoot } from './user-paths'
 const MAX_BYTES = 1024 * 1024
 const approvedFile = (): string => join(app.getPath('userData'), 'dudu-ade-code-approved.json')
 
-// A relay's conductor writes this one file in whatever worktree the relay runs in.
-const RELAY_NEXT = /\/\.dudu-relay\/[A-Za-z0-9_-]+\/next\.json$/
+// A relay's head writes next.json and each node writes a result .md, in whatever worktree the relay runs in.
+const RELAY_NEXT = /\/\.dudu-relay\/[A-Za-z0-9_-]+\/(?:next\.json|[^/]+\.md)$/
 
 // Key and credential files stay out of cards even when their extension is a code one.
 const SECRET_NAME = /^\.env|secret|credential|service[-_]?account|private[-_]?key/i

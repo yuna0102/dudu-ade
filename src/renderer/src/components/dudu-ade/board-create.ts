@@ -6,6 +6,7 @@ import type {
   TemplateSlot,
   TemplateWorktree
 } from './board-templates'
+import { fitsSlot, templateRelay, type FilledSlot } from './board-template-relay'
 import { useDuduAdeStore } from './dudu-ade-store'
 
 /** How one window place is filled when the board is made. */
@@ -23,7 +24,7 @@ export const SLOT_AGENT_LABEL: Record<SlotAgent, string> = {
 /** Model flags only Claude Code takes here; other agents start on their own default. */
 export const CLAUDE_MODELS = ['opus', 'sonnet', 'haiku', 'fable']
 
-/** An open window whose name matches the place's role is picked; otherwise a new terminal is suggested. */
+/** An open window that fits the place's role (by name or a known desk window) is picked; otherwise a new terminal. */
 export function defaultChoices(
   slots: readonly TemplateSlot[],
   live: readonly LiveWindow[],
@@ -31,9 +32,7 @@ export function defaultChoices(
 ): SlotChoice[] {
   const used = new Set<string>()
   return slots.map((slot) => {
-    const match = live.find(
-      (window) => !used.has(window.key) && window.name.toLowerCase() === slot.role.toLowerCase()
-    )
+    const match = live.find((window) => !used.has(window.key) && fitsSlot(window.name, slot))
     if (match) {
       used.add(match.key)
       return { mode: 'live', key: match.key }
@@ -114,17 +113,21 @@ export function createBoardWithWindows(args: {
   plan: TemplatePlan
   choices: readonly SlotChoice[]
   launch: (slot: TemplateSlot, choice: Extract<SlotChoice, { mode: 'new' }>) => string | null
+  /** Make the template's default relay from the filled places (on unless the user turned it off). */
+  withRelay?: boolean
 }): number {
-  const { name, kind, worktrees, plan, choices, launch } = args
+  const { name, kind, worktrees, plan, choices, launch, withRelay = true } = args
   let failed = 0
   const store = useDuduAdeStore.getState()
   store.addBoard(name, kind, worktrees, planWithPlaceholders(plan, choices))
   const board = useDuduAdeStore.getState().board
   const pendingSlots: NonNullable<typeof board.pendingSlots> = []
+  const filled: FilledSlot[] = []
   ;(plan.slots ?? []).forEach((slot, index) => {
     const choice = choices[index]
     const categoryId = board.categories[slot.area]?.id ?? null
     if (choice?.mode === 'live') {
+      filled[index] = { key: choice.key }
       store.showTerminal(choice.key, slot.at)
       if (categoryId) {
         store.assignCategory([choice.key], categoryId)
@@ -140,11 +143,21 @@ export function createBoardWithWindows(args: {
         failed += 1
       } else {
         pendingSlots.push({ tabId, at: slot.at, categoryId, since: Date.now() })
+        filled[index] = { tabId, model: choice.model }
       }
     }
   })
-  if (pendingSlots.length > 0) {
-    store.updateBoard(() => ({ pendingSlots }))
+  const worktreeId =
+    choices.find((c): c is Extract<SlotChoice, { mode: 'new' }> => c.mode === 'new')?.worktreeId ??
+    worktrees[0]?.id ??
+    ''
+  // The template's default relay: its window places become the process's nodes.
+  const relay = withRelay ? templateRelay(kind, plan.slots ?? [], filled, worktreeId) : undefined
+  if (pendingSlots.length > 0 || relay) {
+    store.updateBoard(() => ({
+      ...(pendingSlots.length > 0 ? { pendingSlots } : {}),
+      ...(relay ? { relay } : {})
+    }))
   }
   return failed
 }

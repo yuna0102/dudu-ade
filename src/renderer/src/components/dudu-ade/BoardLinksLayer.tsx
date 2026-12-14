@@ -1,9 +1,10 @@
+import { LINK_COLORS, linkColor, linkDash } from './link-style'
 import { BoardLinkEditor } from './BoardLinkEditor'
 import { isLinkApplied } from './board-link-send'
 import type { BoardLink, BoardRect } from './board-layout-state'
 import { linkSegment } from './board-links'
 
-const LINK_COLOR = '#6E48E5'
+const LINK_COLOR = LINK_COLORS[0].value
 const ARROW_ID = 'dudu-board-link-arrow'
 
 export type BoardLinkFlow = { from: string; to: string }
@@ -50,7 +51,8 @@ export function BoardLinksLayer({
   onApply: (link: BoardLink) => void
   onDelete: (id: string) => void
 }): React.JSX.Element {
-  const stroke = 2 / zoom
+  // Every line is bold so it reads at any zoom; color and dash come from the line itself.
+  const stroke = 3.5 / zoom
   const segmentOf = (from: string, to: string): Segment | null => {
     const a = rectFor(from)
     const b = rectFor(to)
@@ -84,7 +86,7 @@ export function BoardLinksLayer({
             markerHeight="6"
             orient="auto-start-reverse"
           >
-            <path d="M 0 0 L 10 5 L 0 10 z" fill={LINK_COLOR} />
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke" />
           </marker>
         </defs>
         {links.map((link) => {
@@ -114,10 +116,14 @@ export function BoardLinksLayer({
                 y1={segment.a.y}
                 x2={segment.b.x}
                 y2={segment.b.y}
-                stroke={LINK_COLOR}
-                strokeOpacity={isSelected || active ? 1 : 0.7}
-                strokeWidth={isSelected || active ? stroke * 1.8 : stroke}
-                strokeDasharray={active ? `${8 / zoom} ${6 / zoom}` : undefined}
+                stroke={linkColor(link)}
+                strokeOpacity={isSelected || active ? 1 : 0.85}
+                strokeWidth={isSelected || active ? stroke * 1.5 : stroke}
+                strokeDasharray={
+                  active && !link.lineStyle
+                    ? `${8 / zoom} ${6 / zoom}`
+                    : linkDash(link.lineStyle, 1 / zoom)
+                }
                 markerEnd={`url(#${ARROW_ID})`}
                 markerStart={link.twoWay ? `url(#${ARROW_ID})` : undefined}
               >

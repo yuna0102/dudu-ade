@@ -72,6 +72,8 @@ describe('code board data', () => {
     expect(isReadableCodePath('/other/m.sql', allowed)).toBe(false)
     expect(isReadableCodePath('relative.sql', allowed)).toBe(false)
     expect(isReadableCodePath('/wt/x/.dudu-relay/ab12/next.json', allowed)).toBe(true)
-    expect(isReadableCodePath('/wt/x/.dudu-relay/ab12/1-plan.md', allowed)).toBe(false)
+    // A node's result file is read to tell when the node is done; deeper paths stay closed.
+    expect(isReadableCodePath('/wt/x/.dudu-relay/ab12/1-plan.md', allowed)).toBe(true)
+    expect(isReadableCodePath('/wt/x/.dudu-relay/ab12/sub/x.md', allowed)).toBe(false)
   })
 })

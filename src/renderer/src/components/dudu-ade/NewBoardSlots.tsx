@@ -24,7 +24,8 @@ export function NewBoardSlots({
   boardsOf,
   worktrees,
   workspaceLabel = '작업 공간',
-  newChoice
+  newChoice,
+  onRename
 }: {
   plan: TemplatePlan
   choices: SlotChoice[]
@@ -36,6 +37,8 @@ export function NewBoardSlots({
   /** What the place to start in is called: a folder for documents, a repository and branch for code. */
   workspaceLabel?: string
   newChoice: (index: number) => SlotChoice
+  /** Renames the place's role (for example 지휘 or 구현); the board and the relay use the new name. */
+  onRename?: (index: number, role: string) => void
 }): React.JSX.Element {
   const slots = plan.slots ?? []
   if (slots.length === 0) {
@@ -53,7 +56,24 @@ export function NewBoardSlots({
         return (
           <div key={index} className="rounded-lg border border-border bg-muted/20 p-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold">{slot.role}</span>
+              {onRename ? (
+                <input
+                  key={`${index}:${slot.role}`}
+                  defaultValue={slot.role}
+                  maxLength={20}
+                  aria-label="역할 이름"
+                  title="역할 이름을 바꿀 수 있습니다"
+                  onBlur={(event) => {
+                    const role = event.currentTarget.value.trim()
+                    if (role && role !== slot.role) {
+                      onRename(index, role)
+                    }
+                  }}
+                  className="h-6 w-40 rounded-md border border-transparent bg-transparent px-1 text-xs font-semibold hover:border-border focus:border-ring"
+                />
+              ) : (
+                <span className="text-xs font-semibold">{slot.role}</span>
+              )}
               <span className="text-2xs text-muted-foreground">
                 {plan.areas[slot.area]?.name ?? ''} 영역
               </span>
