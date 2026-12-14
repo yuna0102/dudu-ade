@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button'
 import type { BoardLink } from './board-layout-state'
 import { LINK_RULE_TEMPLATES, isLinkApplied } from './board-link-send'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
+import { LINK_COLORS, LINK_STYLES, linkColor, type LinkLineStyle } from './link-style'
+import { cn } from '@/lib/utils'
 
 /** Edits how two windows work together. Applying tells both windows; they judge and hand over by themselves. */
 export function BoardLinkEditor({
@@ -91,6 +93,34 @@ export function BoardLinkEditor({
         >
           <option value="manual">{DUDU_ADE_COPY.linkTriggerManual}</option>
           <option value="on-finish">{DUDU_ADE_COPY.linkTriggerFinish}</option>
+        </select>
+      </div>
+      <div className="flex items-center gap-1">
+        {LINK_COLORS.map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            aria-label={`선 색: ${c.label}`}
+            title={c.label}
+            onClick={() => onUpdate({ color: c.value })}
+            style={{ background: c.value }}
+            className={cn(
+              'size-4 rounded-full border-2 border-transparent',
+              linkColor(link) === c.value && 'border-foreground'
+            )}
+          />
+        ))}
+        <select
+          className="ml-auto h-6 rounded-sm border border-border bg-transparent text-xs"
+          aria-label="선 모양"
+          value={link.lineStyle ?? 'solid'}
+          onChange={(event) => onUpdate({ lineStyle: event.target.value as LinkLineStyle })}
+        >
+          {LINK_STYLES.map((s) => (
+            <option key={s.value} value={s.value}>
+              {s.label}
+            </option>
+          ))}
         </select>
       </div>
       <div className="flex items-center gap-1.5">

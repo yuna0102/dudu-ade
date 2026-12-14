@@ -1,5 +1,8 @@
+import type { BoardLink } from './board-layout-state'
+import { isLinkApplied } from './board-link-rule'
 import type { BoardTerminal } from './board-terminal-listing'
 import { headOf, validRelay, type BoardRelay } from './relay'
+import { evidenceItems } from './relay-evidence'
 import type { BoardTerminalMeta } from './use-board-terminals'
 
 export type DecisionItem = {
@@ -19,7 +22,10 @@ const RANK = { high: 0, medium: 1, low: 2 }
 export function decisionItems(
   terminals: readonly BoardTerminal[],
   meta: ReadonlyMap<string, BoardTerminalMeta>,
-  relay: BoardRelay | undefined
+  relay: BoardRelay | undefined,
+  links: readonly BoardLink[] = [],
+  names?: Readonly<Record<string, string>>,
+  extra: readonly DecisionItem[] = []
 ): DecisionItem[] {
   const items: DecisionItem[] = []
   for (const terminal of terminals) {
@@ -58,5 +64,28 @@ export function decisionItems(
       reason: `릴레이 다음 할 일 확인: ${valid.proposal.map((ask) => role(ask.node)).join(', ')}`
     })
   }
+  const live = new Set(terminals.map((t) => t.key))
+  for (const link of links) {
+    if (link.rule?.trim() && live.has(link.from) && !isLinkApplied(link, names)) {
+      items.push({
+        key: `link:${link.id}`,
+        cardKey: link.from,
+        level: 'medium',
+        reason: `연결 규칙이 바뀌었습니다. 적용해야 두 창이 압니다${link.label ? `: ${link.label}` : ''}`
+      })
+    }
+  }
+  for (const node of valid?.nodes ?? []) {
+    if (node.awaitingFile && node.cardKey && live.has(node.cardKey)) {
+      items.push({
+        key: `relay:${node.id}:file`,
+        cardKey: node.cardKey,
+        level: 'medium',
+        reason: `${node.role}: 창은 멈췄는데 결과 파일이 없습니다. 끝났는지 확인해 주세요`
+      })
+    }
+  }
+  items.push(...extra)
+  items.push(...evidenceItems(valid?.nodes.filter((n) => !n.cardKey || live.has(n.cardKey)) ?? []))
   return items.toSorted((a, b) => RANK[a.level] - RANK[b.level])
 }

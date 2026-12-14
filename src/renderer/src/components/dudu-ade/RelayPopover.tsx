@@ -18,6 +18,7 @@ import { RelayNodeSettings } from './RelayNodeSettings'
 import { RelayProgress } from './RelayProgress'
 import { RelaySkills } from './RelaySkills'
 import { RelayToolDetail } from './RelayToolDetail'
+import { RISK_LABEL } from './relay-evidence'
 import { useToolUses } from './use-outside-tools'
 import type { OutsideTool } from '../../../../shared/dudu-ade-code-board'
 import type { BoardTerminalMeta } from './use-board-terminals'
@@ -239,7 +240,11 @@ export function RelayPopover({
     body = sub ? (
       <div className="w-72">
         <div className="flex justify-end">{close}</div>
-        <RelayProgress title="서브에이전트" entries={[sub]} now={now} />
+        <RelayProgress
+          title={`${[...views.values()].find((v) => v.paneKey === sub.paneKey)?.node.role ?? '노드'} 노드의 서브에이전트`}
+          entries={[sub]}
+          now={now}
+        />
       </div>
     ) : null
   } else if (view) {
@@ -303,6 +308,34 @@ export function RelayPopover({
             >
               보내기 (⌘ Enter)
             </Button>
+            {node.evidence && (
+              <div className="rounded-md border border-border p-2 text-2xs">
+                <div className="mb-1 flex items-center gap-1.5 font-semibold">
+                  증거 묶음
+                  {node.evidence.risk && (
+                    <span className="rounded bg-primary/15 px-1 text-primary">
+                      위험도 {RISK_LABEL[node.evidence.risk]}
+                    </span>
+                  )}
+                </div>
+                <p className="text-muted-foreground">
+                  바꾼 파일 {node.evidence.files.length}개
+                  {node.evidence.files.length > 0
+                    ? `: ${node.evidence.files.slice(0, 3).join(', ')}`
+                    : ''}
+                </p>
+                {node.evidence.tests && (
+                  <p className="truncate text-muted-foreground" title={node.evidence.tests}>
+                    테스트: {node.evidence.tests}
+                  </p>
+                )}
+                {node.evidence.needsHuman.map((line) => (
+                  <p key={line} className="text-primary">
+                    확인 필요: {line}
+                  </p>
+                ))}
+              </div>
+            )}
             <RelaySkills
               work={`${node.role} ${node.scope ?? ''} ${node.ask ?? relay.goal}`}
               used={[

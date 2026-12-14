@@ -90,3 +90,26 @@ export async function tellHead(
 /** Whether the head still needs to hear about changes to nodes, roles or relations. */
 export const headOutdated = (relay: BoardRelay, terminals: readonly BoardTerminal[]): boolean =>
   relay.told !== processText(relay, terminals)
+
+/**
+ * A relay made from a template knows its terminals only once they show up: take the workspace from the head
+ * terminal, keep .dudu-relay out of git, and tell the head the process once.
+ */
+export async function setupFromHead(terminals: readonly BoardTerminal[]): Promise<void> {
+  const relay = relayNow()
+  const head = relay && terminalOf(headOf(relay), terminals)
+  if (!relay || !head) {
+    return
+  }
+  if (!relay.worktreePath) {
+    setRelay(() => ({
+      worktreeId: head.worktreeId,
+      worktreePath: head.worktreePath,
+      where: `${head.worktreePath.split('/').pop() ?? head.worktreePath}, ${head.branch}`
+    }))
+    void window.api.shell.duduAdeExcludeRelayDir?.(head.worktreePath)
+  }
+  if (relay.told === undefined) {
+    await tellHead(terminals)
+  }
+}

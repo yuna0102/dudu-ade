@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { newBoardId } from './board-layout-state'
 import { useDuduAdeStore } from './dudu-ade-store'
 import type { BoardRelay, RelayAsk, RelayNode } from './relay'
@@ -5,12 +6,29 @@ import { ensureLinks, patchNode, setRelay } from './relay-actions'
 
 type Tool = NonNullable<BoardRelay['pinnedTools']>[number]
 
+/** Ready-made nodes the add control offers besides an empty one. */
+export const NODE_PRESETS = {
+  empty: { role: '새 노드', member: 'opus', scope: undefined },
+  verifier: {
+    role: '검증자',
+    member: 'gemini',
+    scope: '맥락 없이 결과만 읽고 빠진 위험, 테스트 구멍, 반대 근거만 돌려줌. 직접 고치지 않음'
+  },
+  observer: {
+    role: '관찰',
+    member: 'sonnet',
+    scope:
+      '다른 노드 기록과 AGENTS.md 를 읽고, 지켜지지 않거나 쌓이기만 하는 규칙을 지우기 또는 고치기로 제안. 직접 고치지 않음'
+  }
+} as const
+
 /** A new node without a terminal yet; the user picks one or opens a new one from its popover. */
-export function addNode(): string {
+export function addNode(preset: keyof typeof NODE_PRESETS = 'empty'): string {
   const id = `n${newBoardId()
     .replace(/[^A-Za-z0-9]/g, '')
     .slice(0, 6)}`
-  setRelay((r) => ({ nodes: [...r.nodes, { id, role: '새 노드', member: 'opus' }] }))
+  const { role, member, scope } = NODE_PRESETS[preset]
+  setRelay((r) => ({ nodes: [...r.nodes, { id, role, member, scope }] }))
   return id
 }
 
@@ -33,15 +51,51 @@ export function bindNode(id: string, cardKey: string | undefined): void {
   ensureLinks()
 }
 
-/** Takes a node out of the process; its terminal and board links stay on the board. */
+/** Offers to put the relay and the board links back the way they were before a removal. */
+function undoable(message: string, change: () => void): void {
+  const before = useDuduAdeStore.getState().board
+  const shape = before.relay?.nodes ? before.relay : undefined
+  const { nodes, edges, proposal } = shape ?? {}
+  const linkIds = new Set(useDuduAdeStore.getState().board.links.map((l) => l.id))
+  change()
+  const removedLinks = before.links.filter(
+    (l) =>
+      !useDuduAdeStore.getState().board.links.some((now) => now.id === l.id) && linkIds.has(l.id)
+  )
+  toast(message, {
+    action: {
+      label: '되돌리기',
+      onClick: () => {
+        // Only the process's shape comes back, on the same board; progress made since (states, next.json) stays.
+        if (!nodes || useDuduAdeStore.getState().board.id !== before.id) {
+          return
+        }
+        setRelay((r) => ({
+          nodes: nodes.map((n) => r.nodes.find((x) => x.id === n.id) ?? n),
+          edges,
+          proposal: r.proposal ?? proposal
+        }))
+        if (removedLinks.length > 0) {
+          useDuduAdeStore
+            .getState()
+            .updateBoard((board) => ({ links: [...board.links, ...removedLinks] }))
+        }
+      }
+    }
+  })
+}
+
+/** Takes a node out of the process; its terminal stays on the board. */
 export const removeNode = (id: string): void =>
-  setRelay((r) => ({
-    nodes: r.nodes.filter((n) => n.id !== id),
-    edges: r.edges.filter(([a, b]) => a !== id && b !== id),
-    proposal: r.proposal?.some((ask) => ask.node !== id)
-      ? r.proposal.filter((ask) => ask.node !== id)
-      : undefined
-  }))
+  undoable('노드를 뺐습니다', () =>
+    setRelay((r) => ({
+      nodes: r.nodes.filter((n) => n.id !== id),
+      edges: r.edges.filter(([a, b]) => a !== id && b !== id),
+      proposal: r.proposal?.some((ask) => ask.node !== id)
+        ? r.proposal.filter((ask) => ask.node !== id)
+        : undefined
+    }))
+  )
 
 /** A new line gets its relation at once, carried by a board link between the two terminals. */
 export function addEdge(from: string, to: string): void {
@@ -53,6 +107,10 @@ export function addEdge(from: string, to: string): void {
 
 /** Removing a line removes its board link too, so the board and the flow keep showing the same thing. */
 export function removeEdge(from: string, to: string): void {
+  undoable('연결선을 지웠습니다', () => dropEdge(from, to))
+}
+
+function dropEdge(from: string, to: string): void {
   const store = useDuduAdeStore.getState()
   const relay = store.board.relay
   const nodes = relay?.nodes ?? []

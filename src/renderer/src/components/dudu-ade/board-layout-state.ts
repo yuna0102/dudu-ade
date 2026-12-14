@@ -85,6 +85,9 @@ export type BoardLink = {
   twoWay?: boolean
   /** on-finish: remind the sending window of the rule whenever it finishes work. */
   trigger?: 'manual' | 'on-finish'
+  /** How the line looks; every line is drawn bold, in its own color and dash. */
+  color?: string
+  lineStyle?: 'solid' | 'dashed' | 'dotted'
   /** What the windows were last told; differs from the current rule until applied again. */
   appliedFingerprint?: string
 }

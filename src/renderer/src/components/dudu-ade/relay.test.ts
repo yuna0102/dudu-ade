@@ -1,17 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import type { BoardLink } from './board-layout-state'
+import { fitsSlot, templateRelay } from './board-template-relay'
+import { templatePlan } from './board-templates'
 import { nodeOutputs } from './node-outputs'
 import {
   parseNext,
   processPrompt,
-  relayTick,
   reportPrompt,
   validRelay,
   workerPrompt,
   type BoardRelay
 } from './relay'
 import { relayFlowNodes } from './relay-flow-layout'
-import { autoRelation, columnsOf, relayEdges, relayRelations, statusLine } from './relay-process'
+import {
+  autoRelation,
+  columnsOf,
+  relayEdges,
+  relayRelations,
+  relayTick,
+  statusLine
+} from './relay-process'
 
 const relay: BoardRelay = {
   id: 'r1',
@@ -164,5 +172,40 @@ describe('node outputs', () => {
       ['image', 'shot.png'],
       ['code', 'Toggle.tsx']
     ])
+  })
+})
+
+describe('template relay', () => {
+  it('adds a head window and turns the filled places into a process', () => {
+    const plan = templatePlan('code')
+    const slots = plan.slots ?? []
+    expect(slots.map((s) => [s.role, s.key])).toEqual([
+      ['구현', '구현'],
+      ['테스트', '테스트'],
+      ['코드 리뷰', '코드 리뷰'],
+      ['지휘', '헤드']
+    ])
+    const made = templateRelay(
+      'code',
+      slots,
+      [{ key: 'k1' }, { tabId: 't2' }, {}, { key: 'kh' }],
+      'w'
+    )
+    expect(made?.nodes.map((n) => [n.role, n.cardKey, n.pendingTab, !!n.conductor])).toEqual([
+      ['구현', 'k1', undefined, false],
+      ['테스트', undefined, 't2', false],
+      ['코드 리뷰', undefined, undefined, false],
+      ['지휘', 'kh', undefined, true]
+    ])
+    expect(made?.edges).toHaveLength(5)
+    // A renamed role keeps its lines because the place's key stays.
+    const renamed = slots.map((s) => (s.key === '구현' ? { ...s, role: '프론트 구현' } : s))
+    const again = templateRelay('code', renamed, [], 'w')
+    expect(again?.nodes[0].role).toBe('프론트 구현')
+    expect(again?.edges).toHaveLength(5)
+    expect(fitsSlot('APP_dev', { role: '구현', key: '구현' })).toBe(true)
+    expect(fitsSlot('QA 2', { role: '테스트', key: '테스트' })).toBe(true)
+    expect(fitsSlot('Law', { role: '구현', key: '구현' })).toBe(false)
+    expect(templateRelay('docs', templatePlan('docs').slots ?? [], [], 'w')).toBeUndefined()
   })
 })

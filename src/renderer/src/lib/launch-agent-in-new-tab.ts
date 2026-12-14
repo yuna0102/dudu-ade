@@ -45,7 +45,7 @@ export function launchAgentInNewTabWithOutcome(
   notifyFailure = true
 ): AgentTabLaunchOutcome {
   const {
-    agent,
+    agent: requestedAgent,
     worktreeId,
     groupId,
     prompt,
@@ -62,6 +62,9 @@ export function launchAgentInNewTabWithOutcome(
     beforeSurfaceOpen,
     activate
   } = args
+  // Dudu ADE: Google stopped Gemini CLI sign-in for individuals and moved it to Antigravity, so every Gemini
+  // launch opens Antigravity (agy) instead.
+  const agent = requestedAgent === 'gemini' ? 'antigravity' : requestedAgent
   const store = useAppStore.getState()
   const executionContext = resolveAgentLaunchExecutionContext(store, { worktreeId, launchPlatform })
   if (!executionContext) {

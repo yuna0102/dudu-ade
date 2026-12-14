@@ -20,6 +20,7 @@ import {
   type ToolInput
 } from './relay-flow-layout'
 import { relayRelations } from './relay-process'
+import { linkColor, linkDash } from './link-style'
 import { agoText, TOOL_LIVE_MS, TOOL_META, TOOL_ORDER } from './outside-tools'
 import { LiveDot, RelayNodeCard, type NodeCardView } from './RelayNodeCard'
 import { usePrState, useToolUses } from './use-outside-tools'
@@ -91,6 +92,8 @@ export function RelayFlow({
     ]
   })
   const relations = relayRelations(relay, links)
+  const linkOfEdge = (a: string, b: string) =>
+    relations.find((r) => r.from === a && r.to === b)?.link
   const { nodes, subs, edges } = relayFlowNodes(
     relay,
     relations.map((r): [string, string] => [r.from, r.to]),
@@ -160,7 +163,7 @@ export function RelayFlow({
   }
 
   return (
-    <div className="relative max-h-[420px] overflow-auto scrollbar-sleek rounded-lg border border-border bg-[radial-gradient(circle,rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:16px_16px]">
+    <div className="relative min-h-[160px] flex-1 overflow-auto scrollbar-sleek rounded-lg border border-border bg-[radial-gradient(circle,rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:16px_16px]">
       {relay.layout && (
         <button
           type="button"
@@ -203,12 +206,15 @@ export function RelayFlow({
                 <path
                   d={d}
                   fill="none"
-                  strokeWidth={1.5}
-                  strokeDasharray={to.node?.state === 'waiting' ? '4 4' : live ? '6 4' : undefined}
-                  className={cn(
-                    'stroke-muted-foreground/50',
-                    live && 'animate-pulse stroke-primary'
-                  )}
+                  strokeWidth={2.5}
+                  stroke={linkColor(linkOfEdge(a, b))}
+                  strokeOpacity={live ? 1 : 0.75}
+                  strokeDasharray={
+                    to.node?.state === 'waiting'
+                      ? '4 4'
+                      : (linkDash(linkOfEdge(a, b)?.lineStyle) ?? (live ? '6 4' : undefined))
+                  }
+                  className={cn(live && 'animate-pulse')}
                 />
                 {to.tool && to.live && (
                   <circle r={3} className="fill-primary">

@@ -14,6 +14,7 @@ import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { NodeOutput, OutputKind } from './node-outputs'
 import type { RelayNode } from './relay'
+import type { NodeUsage } from './relay-usage'
 
 /** Agent colors: Claude warm, Gemini blue, Codex green, Grok gray, so the same model reads the same everywhere. */
 export const TONE: Record<string, string> = {
@@ -59,6 +60,10 @@ export type NodeCardView = {
   terminalName?: string
   status: string
   outputs: NodeOutput[]
+  /** Its AI's account usage, when the app knows it. */
+  usage?: NodeUsage | null
+  /** Roles of other nodes that edited the same files. */
+  conflicts?: string[]
 }
 
 /**
@@ -112,6 +117,20 @@ export function RelayNodeCard({
           {view.status}
         </span>
       </span>
+      {view.usage && (
+        <span
+          className="absolute right-3 bottom-1 left-11 h-[3px] overflow-hidden rounded-full bg-muted"
+          title={`사용 한도 ${view.usage.percent}%${view.usage.reset ? `, ${view.usage.reset} 초기화` : ''}`}
+        >
+          <span
+            className={cn(
+              'block h-full',
+              view.usage.percent >= 100 ? 'bg-muted-foreground' : 'bg-primary'
+            )}
+            style={{ width: `${view.usage.percent}%` }}
+          />
+        </span>
+      )}
       {onJump && (
         <button
           type="button"
@@ -126,6 +145,14 @@ export function RelayNodeCard({
         >
           <SquareTerminal className="size-3" />
         </button>
+      )}
+      {!!view.conflicts?.length && (
+        <span
+          className="absolute -top-2 left-3 rounded-full border border-primary bg-background px-1.5 text-[9px] text-primary"
+          title={`${view.conflicts.join(', ')} 노드와 같은 파일을 고쳤습니다. 합칠 때 겹칠 수 있습니다`}
+        >
+          파일 겹침
+        </span>
       )}
       {node.state && (
         <span

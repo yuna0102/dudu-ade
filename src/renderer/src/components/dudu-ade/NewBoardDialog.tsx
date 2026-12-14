@@ -30,9 +30,11 @@ import {
 import { BoardTemplatePreview } from './BoardTemplatePreview'
 import { useDuduAdeStore } from './dudu-ade-store'
 import { NewBoardSlots } from './NewBoardSlots'
+import { NewBoardRelayStep } from './NewBoardRelayStep'
+import { TEMPLATE_RELAY } from './board-template-relay'
 import { useWorktreeChoices } from './worktree-choices'
 
-type Step = 'gallery' | 'describe' | 'windows'
+type Step = 'gallery' | 'describe' | 'windows' | 'relay'
 type Draft = { kind: BoardKind; name: string; plan: TemplatePlan }
 
 const EXAMPLE =
@@ -79,6 +81,7 @@ export function NewBoardDialog({
   const [choices, setChoices] = useState<SlotChoice[]>([])
   const [description, setDescription] = useState('')
   const [busy, setBusy] = useState(false)
+  const [withRelay, setWithRelay] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const close = (): void => {
@@ -89,6 +92,7 @@ export function NewBoardDialog({
   }
   const choose = (next: Draft): void => {
     setDraft(next)
+    setWithRelay(true)
     setChoices(
       defaultChoices(
         next.plan.slots ?? [],
@@ -125,6 +129,22 @@ export function NewBoardDialog({
     }
     choose({ kind: 'custom', name: laid.name, plan: laid.plan })
   }
+  const hasRelay = !!draft && !!TEMPLATE_RELAY[draft.kind]
+  const editSlot = (index: number, patch: Partial<TemplateSlot>): void =>
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            plan: {
+              ...current.plan,
+              slots: (current.plan.slots ?? []).map((slot, at) =>
+                // The key stays, so the relay's lines still find a renamed place.
+                at === index ? { ...slot, key: slot.key ?? slot.role, ...patch } : slot
+              )
+            }
+          }
+        : current
+    )
   const boardsOf = (key: string): string[] =>
     workspaces.boards.filter((board) => key in board.cards).map((board) => board.name)
 
@@ -154,7 +174,8 @@ export function NewBoardDialog({
       worktrees,
       plan: draft.plan,
       choices: usable,
-      launch
+      launch,
+      withRelay: hasRelay && withRelay
     })
     if (failed > 0) {
       toast(
@@ -179,16 +200,37 @@ export function NewBoardDialog({
       <DialogContent className="flex max-h-[88vh] w-[min(1080px,94vw)] flex-col gap-3 overflow-hidden sm:max-w-[min(1080px,94vw)]">
         <DialogHeader>
           <DialogTitle>
-            {step === 'windows' && draft ? `${draft.name} 보드에 넣을 창` : '새 보드'}
+            {step === 'windows' && draft
+              ? `${draft.name} 보드에 넣을 창과 역할`
+              : step === 'relay' && draft
+                ? `${draft.name} 보드의 기본 릴레이`
+                : '새 보드'}
           </DialogTitle>
           <DialogDescription>
             {step === 'gallery'
               ? '업무에 맞는 템플릿을 고릅니다. 다음 단계에서 보드에 넣을 창을 정합니다.'
               : step === 'describe'
                 ? '하고 싶은 업무 흐름과 형식을 적으면 영역, 카드, 창 칸을 알아서 배치합니다.'
-                : '칸마다 열려 있는 창을 고르거나 새 터미널을 엽니다.'}
+                : step === 'relay'
+                  ? '창 자리가 그대로 릴레이 노드가 됩니다. 역할 이름과 맡는 범위를 고치거나 릴레이 없이 만들 수 있습니다.'
+                  : '칸마다 열려 있는 창을 고르거나 새 터미널을 엽니다. 역할 이름을 눌러 바꿀 수 있고, 데스크 창(APP_dev, QA 등)은 맞는 자리에 먼저 추천됩니다.'}
           </DialogDescription>
         </DialogHeader>
+        {step !== 'gallery' && step !== 'describe' && (
+          <ol className="flex items-center gap-2 text-2xs text-muted-foreground">
+            {['템플릿', '창과 역할', ...(hasRelay ? ['기본 릴레이'] : [])].map((label, index) => {
+              const at = step === 'windows' ? 1 : 2
+              return (
+                <li key={label} className={index === at ? 'font-semibold text-primary' : ''}>
+                  {index + 1}. {label}
+                  {index < (hasRelay ? 2 : 1) && (
+                    <span className="ml-2 text-muted-foreground">›</span>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+        )}
 
         {step === 'gallery' ? (
           <div className="min-h-0 overflow-y-auto scrollbar-sleek pr-1">
@@ -283,6 +325,7 @@ export function NewBoardDialog({
                 workspaceLabel={
                   branchMode(draft.kind) ? '작업 공간 (저장소 / 브랜치)' : '작업 폴더'
                 }
+                onRename={(index, role) => editSlot(index, { role })}
                 newChoice={(index) =>
                   defaultChoices(
                     [draft.plan.slots![index]],
@@ -295,11 +338,28 @@ export function NewBoardDialog({
           </div>
         ) : null}
 
+        {step === 'relay' && draft ? (
+          <NewBoardRelayStep
+            kind={draft.kind}
+            plan={draft.plan}
+            choices={choices}
+            live={live}
+            withRelay={withRelay}
+            onWithRelay={setWithRelay}
+            onRename={(index, role) => editSlot(index, { role })}
+            onScope={(index, scope) => editSlot(index, { scope: scope || undefined })}
+          />
+        ) : null}
+
         {step !== 'gallery' ? (
           <DialogFooter className="sm:justify-between">
-            <Button variant="ghost" onClick={() => setStep('gallery')} disabled={busy}>
+            <Button
+              variant="ghost"
+              onClick={() => setStep(step === 'relay' ? 'windows' : 'gallery')}
+              disabled={busy}
+            >
               <ArrowLeft />
-              템플릿 다시 고르기
+              {step === 'relay' ? '이전: 창과 역할' : '템플릿 다시 고르기'}
             </Button>
             {step === 'describe' ? (
               <Button onClick={() => void describe()} disabled={busy || !description.trim()}>
@@ -307,8 +367,11 @@ export function NewBoardDialog({
                 {busy ? '만드는 중(30초 안팎)' : '레이아웃 제안 받기'}
               </Button>
             ) : (
-              <Button onClick={create} disabled={!draft?.name.trim()}>
-                보드 만들기
+              <Button
+                onClick={() => (step === 'windows' && hasRelay ? setStep('relay') : create())}
+                disabled={!draft?.name.trim()}
+              >
+                {step === 'windows' && hasRelay ? '다음: 기본 릴레이 확인' : '보드 만들기'}
               </Button>
             )}
           </DialogFooter>

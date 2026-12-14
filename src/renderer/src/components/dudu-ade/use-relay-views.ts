@@ -3,10 +3,12 @@ import { paneKeyOf } from './board-agent-labels'
 import { panelAssets } from './board-asset-panels'
 import type { BoardTerminal } from './board-terminal-listing'
 import { cardDisplayTitle } from './BoardTerminalCard'
-import { providerOf } from './AgentControls'
 import { useDuduAdeStore } from './dudu-ade-store'
 import { nodeOutputs } from './node-outputs'
-import { memberLabel, memberOf, type BoardRelay } from './relay'
+import { useAppStore } from '@/store'
+import { memberLabel, type BoardRelay } from './relay'
+import { nodeAgent, usageFor } from './relay-usage'
+import { fileConflicts, nodeFiles } from './relay-conflicts'
 import { statusLine } from './relay-process'
 import { DEFAULT_ICON } from './relay-flow-layout'
 import { iconOf } from './relay-icons'
@@ -23,15 +25,17 @@ export function useRelayViews(
   const assetPanels = useDuduAdeStore((s) => s.board.assetPanels)
   const cards = useDuduAdeStore((s) => s.board.cards)
   const models = useDuduAdeStore((s) => s.terminalModels)
+  const limits = useAppStore((s) => s.rateLimits)
   const assets = useDuduAdeStore((s) => s.assets)
   const activity = useDuduAdeStore((s) => s.agentActivity)
   return useMemo(() => {
+    const clashes = fileConflicts(nodeFiles(relay, terminals, activity))
     const views = new Map<string, NodeCardView & { terminal?: BoardTerminal; paneKey?: string }>()
     for (const node of relay.nodes) {
       const terminal = node.cardKey ? terminals.find((t) => t.key === node.cardKey) : undefined
       const paneKey = terminal ? paneKeyOf(terminal) : undefined
       const model = paneKey ? models[paneKey]?.model : null
-      const agent = model ? providerOf(model) : memberOf(node.member).agent
+      const agent = nodeAgent(node, model)
       views.set(node.id, {
         node,
         terminal,
@@ -41,7 +45,13 @@ export function useRelayViews(
           node.conductor ? DEFAULT_ICON.conductor : DEFAULT_ICON.node
         ),
         tone: TONE[agent] ?? TONE.claude,
-        model: model ?? (terminal ? '모델 확인 중' : `${memberLabel(node.member)} (새 창)`),
+        // Gemini and Codex windows do not report a model name; the node's AI stands in for it.
+        model:
+          model ?? (terminal ? memberLabel(node.member) : `${memberLabel(node.member)} (새 창)`),
+        usage: usageFor(agent, limits),
+        conflicts: clashes
+          .filter((c) => c.a === node.id || c.b === node.id)
+          .map((c) => relay.nodes.find((n) => n.id === (c.a === node.id ? c.b : c.a))?.role ?? ''),
         terminalName: terminal ? cardDisplayTitle(terminal, names) : undefined,
         status: statusLine(node, terminal ? meta.get(terminal.key)?.status : undefined),
         outputs: terminal
@@ -59,5 +69,5 @@ export function useRelayViews(
       })
     }
     return views
-  }, [relay, terminals, meta, models, assets, activity, names, assetPanels, cards])
+  }, [relay, terminals, meta, models, assets, activity, names, assetPanels, cards, limits])
 }

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import {
   Bell,
   Cpu,
+  Gauge,
+  LayoutTemplate,
   Image as ImageIcon,
   Plug,
   Forward,
@@ -26,7 +28,7 @@ import { cn } from '@/lib/utils'
 import { readPersistedJson, writePersistedJsonSoon } from './dudu-ade-persistence'
 
 /** Bump when the guide gains pages, so a new build shows it once again. */
-const GUIDE_VERSION = '2026-12-14e'
+const GUIDE_VERSION = '2026-12-14f'
 const SEEN_KEY = 'dudu-ade:guide-seen'
 
 const PAGES: { icon: LucideIcon; title: string; steps: string[] }[] = [
@@ -86,11 +88,29 @@ const PAGES: { icon: LucideIcon; title: string; steps: string[] }[] = [
   },
   {
     icon: Bell,
-    title: '결정 대기 카드: 나를 기다리는 창 모아 보기',
+    title: '받은편지함: 나를 기다리는 일 한곳에',
     steps: [
-      '허락이나 선택을 기다리는 창, 릴레이 다음 담당 확인, 오류로 멈춘 창, 끝났지만 아직 안 본 창이 모입니다',
-      '급한 순서(결정 필요, 확인 필요, 끝남)로 정렬되고, 누르면 그 터미널 창으로 바로 이동합니다',
-      '보드 템플릿에 기본으로 들어 있고, "+ 추가"에서 추가하거나 카드의 X 로 지울 수 있습니다'
+      '툴바의 종 아이콘에 개수가 뜹니다. 권한 확인, 릴레이 제안, 결과 파일이 없는 노드, 적용 안 된 연결 규칙, 같은 파일을 고친 노드, 노드가 남긴 "사람 확인 필요" 가 모입니다',
+      '급한 순서로 정렬되고, 누르면 그 터미널로 이동합니다. 결정 대기 카드도 같은 목록입니다',
+      '릴레이의 "리뷰 상한" 을 켜면 확인할 일이 쌓였을 때 헤드가 다음 일을 바로 맡기지 않고 기다립니다'
+    ]
+  },
+  {
+    icon: Gauge,
+    title: '릴레이를 믿고 맡기기: 완료, 한도, 재개',
+    steps: [
+      '노드는 창이 멈추고 결과 파일까지 생겨야 완료됩니다. 결과 파일에는 바꾼 파일, 테스트, 위험도가 정해진 형식으로 담겨 팝오버의 증거 묶음에 보입니다',
+      '노드 카드 아래 막대는 그 AI 계정의 사용량입니다. 한도에 걸리면 기다렸다가 풀리면 이어서 진행하라고 자동으로 보냅니다',
+      '앱을 다시 열어 멈춘 노드는 "멈춘 노드 다시 보내기" 로 이어 갑니다. 노드나 연결선을 지우면 알림의 "되돌리기" 로 되돌릴 수 있습니다'
+    ]
+  },
+  {
+    icon: LayoutTemplate,
+    title: '새 보드: 단계별로 정하기',
+    steps: [
+      '템플릿을 고르면 창과 역할, 기본 릴레이 순서로 정합니다. 역할 이름(지휘, 구현 등)과 맡는 범위를 바꿀 수 있습니다',
+      'APP_dev, QA, Code_review 처럼 역할에 맞는 데스크 창은 자리에 먼저 추천되어, 새 창을 덜 엽니다',
+      '연결선은 모두 굵게 그려지고, 선을 눌러 색과 모양(실선, 긴 점선, 점선)을 고를 수 있습니다'
     ]
   },
   {

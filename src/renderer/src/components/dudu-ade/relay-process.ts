@@ -120,7 +120,7 @@ export function relayRelations(
 
 /** One line on the node card: what it is doing now, from its state and window. */
 export function statusLine(
-  node: Pick<RelayNode, 'state' | 'cardKey' | 'pendingTab' | 'ask'>,
+  node: Pick<RelayNode, 'state' | 'cardKey' | 'pendingTab' | 'ask' | 'awaitingFile' | 'limited'>,
   status: TerminalTabActivityStatus | undefined
 ): string {
   if (!node.cardKey) {
@@ -131,6 +131,12 @@ export function statusLine(
   }
   if (status === 'permission') {
     return '권한 확인을 기다립니다'
+  }
+  if (node.limited) {
+    return '사용 한도에 걸려 풀리기를 기다립니다'
+  }
+  if (node.awaitingFile) {
+    return '결과 파일을 기다립니다'
   }
   if (node.state === 'running' || node.state === 'seen') {
     return `진행 중: ${node.ask ?? ''}`
@@ -167,4 +173,24 @@ export function columnsOf(
     ;(columns[at] ??= []).push(node)
   }
   return columns.filter(Boolean)
+}
+
+const BUSY: ReadonlySet<TerminalTabActivityStatus> = new Set([
+  'working',
+  'permission',
+  'monitoring'
+])
+
+/** A running node's window was seen working, then went quiet: it is done. */
+export function relayTick(
+  step: Pick<RelayNode, 'state'>,
+  status: TerminalTabActivityStatus | undefined
+): 'seen' | 'done' | null {
+  if (step.state === 'running') {
+    return status === 'working' ? 'seen' : null
+  }
+  if (step.state === 'seen') {
+    return status && BUSY.has(status) ? null : 'done'
+  }
+  return null
 }
