@@ -81,7 +81,7 @@ export const ADD_GROUPS: AddGroup[] = [
     items: [
       { label: '웹 타일 (localhost, Figma 주소)', icon: Globe, action: note('web') },
       {
-        label: '릴레이 시작 (지휘가 여러 AI 에게 나눠 맡김)',
+        label: '릴레이 (지휘가 여러 AI 에게 나눠 맡김)',
         icon: Workflow,
         action: { type: 'relay' }
       }

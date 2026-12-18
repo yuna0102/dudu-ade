@@ -45,6 +45,7 @@ export function useRelayViews(
           relay.icons?.[node.id],
           node.conductor ? DEFAULT_ICON.conductor : DEFAULT_ICON.node
         ),
+        agentModel: modelInfo,
         tone: TONE[agent] ?? TONE.claude,
         // Fall back to the node's configured AI label when a running window has not reported a specific model.
         model:

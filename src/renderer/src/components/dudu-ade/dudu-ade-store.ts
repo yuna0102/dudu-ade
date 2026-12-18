@@ -243,7 +243,9 @@ export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
               ? { w: 360, h: 160 }
               : kind === 'image' || kind === 'shared' || kind === 'tools' || kind === 'decisions'
                 ? { w: 480, h: 400 }
-                : NOTE_CARD_SIZE
+                : kind === 'relay'
+                  ? { w: 900, h: 640 }
+                  : NOTE_CARD_SIZE
         return {
           cards: { ...board.cards, [key]: { ...size, ...at } },
           notes: { ...board.notes, [key]: { kind, items: [], ...note } }

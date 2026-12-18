@@ -51,6 +51,7 @@ export type BoardNoteKind =
   | 'decisions'
   | 'tools'
   | 'image'
+  | 'relay'
 
 export type BoardNoteItem = { id: string; text: string; done?: boolean; column?: number }
 
