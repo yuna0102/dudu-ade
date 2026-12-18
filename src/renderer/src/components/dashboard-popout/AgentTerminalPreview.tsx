@@ -2,7 +2,7 @@ import {
   TERMINAL_VIEWPORT_MAX_COLS,
   TERMINAL_VIEWPORT_MAX_ROWS
 } from '../../../../shared/terminal-viewport'
-import type { PreviewTerminalLinkHandler } from './preview-terminal-links'
+import { plainClickLinkHandlers, type PreviewTerminalLinkHandler } from './preview-terminal-links'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ITheme, Terminal } from '@xterm/xterm'
 import { useShallow } from 'zustand/react/shallow'
@@ -46,24 +46,10 @@ const FALLBACK_COLS = 80
 const FALLBACK_ROWS = 24
 const RESYNC_RETRY_DELAY_MS = 150
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
-}
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value))
 
 /** Claim the dialog’s grid, retaining real PTY dimensions when another owner requires scaling; stream input/output through a DOM renderer without WebGL. */
-/** Opens a web link on a plain left click (a drag still selects text); used where Mod+click is not discoverable. */
-export function plainClickLinkHandlers(defaults: PreviewTerminalLinkHandler): PreviewTerminalLinkHandler {
-  return {
-    ...defaults,
-    activate: (event, uri) => {
-      if (event.button !== 0 || event.altKey) {
-        return
-      }
-      event.preventDefault()
-      void window.api.shell.openUrl(uri).catch(() => undefined)
-    }
-  }
-}
 
 export function AgentTerminalPreview({
   ptyId,
@@ -254,6 +240,8 @@ export function AgentTerminalPreview({
       requestRefresh: () => void
     ): void => {
       const snap = connection.snapshot!
+      const cols = clamp(snap.cols ?? FALLBACK_COLS, 2, TERMINAL_VIEWPORT_MAX_COLS)
+      const rows = clamp(snap.rows ?? FALLBACK_ROWS, 2, TERMINAL_VIEWPORT_MAX_ROWS)
       if (!terminal) {
         standalone = openStandaloneTerminal({
           container,
@@ -263,8 +251,8 @@ export function AgentTerminalPreview({
             macOptionIsMeta: macOptionAsAltRef.current === 'true',
             theme: terminalTheme,
             themeMode: terminalMode,
-            cols: clamp(snap.cols ?? FALLBACK_COLS, 2, TERMINAL_VIEWPORT_MAX_COLS),
-            rows: clamp(snap.rows ?? FALLBACK_ROWS, 2, TERMINAL_VIEWPORT_MAX_ROWS),
+            cols,
+            rows,
             scrollback: scrollbackBufferRowsRef.current
           }),
           kittyKeyboardModes,
@@ -290,10 +278,7 @@ export function AgentTerminalPreview({
         installLinks()
       } else if (replaceExisting) {
         // Why: keep the old frame visible during capture, then atomically replace it once the authoritative snapshot arrives.
-        terminal.resize(
-          clamp(snap.cols ?? FALLBACK_COLS, 2, TERMINAL_VIEWPORT_MAX_COLS),
-          clamp(snap.rows ?? FALLBACK_ROWS, 2, TERMINAL_VIEWPORT_MAX_ROWS)
-        )
+        terminal.resize(cols, rows)
         linkInteraction?.dispose()
         linkInteraction = null
         terminal.reset()
