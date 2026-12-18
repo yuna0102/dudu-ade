@@ -21,6 +21,7 @@ import type {
   BoardMarkdownRead,
   BoardMarkdownWrite,
   AgentInstructionFile,
+  AgentModelOption,
   AgentToolStatus,
   RecentMarkdown,
   TerminalAgentModel,
@@ -153,6 +154,9 @@ export const shellApi = {
     ipcRenderer.invoke('duduAde:agentSkills'),
 
   duduAdeAgentTools: (): Promise<AgentToolStatus[]> => ipcRenderer.invoke('duduAde:agentTools'),
+
+  duduAdeAntigravityModels: (): Promise<AgentModelOption[]> =>
+    ipcRenderer.invoke('duduAde:antigravityModels'),
 
   duduAdeReadInstruction: (path: string): Promise<BoardMarkdownRead> =>
     ipcRenderer.invoke('duduAde:readInstruction', path),

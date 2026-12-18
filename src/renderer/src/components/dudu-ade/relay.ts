@@ -110,7 +110,7 @@ export const headOf = (relay: Pick<BoardRelay, 'nodes'>): RelayNode | undefined 
 const ROSTER_KEY = 'dudu-ade:relay-roster'
 const AGENTS: readonly SlotAgent[] = ['claude', 'codex', 'antigravity']
 /** Model names go on the agent's command line, so only plain name characters are kept. */
-export const MODEL_NAME = /^[A-Za-z0-9._-]{0,40}$/
+export const MODEL_NAME = /^[A-Za-z0-9._:/-]{0,60}$/
 
 const isMember = (value: unknown): value is RelayMember => {
   const m = value as Partial<RelayMember> | null
@@ -148,8 +148,12 @@ export const memberLabel = (id: string): string => {
   return member.agent === 'claude'
     ? `Claude ${member.model || '기본'}`
     : member.agent === 'antigravity'
-      ? 'Gemini'
-      : 'Codex'
+      ? member.model
+        ? `Gemini ${member.model}`
+        : 'Gemini'
+      : member.model
+        ? `Codex ${member.model}`
+        : 'Codex'
 }
 
 export const relayDir = (relay: Pick<BoardRelay, 'id'>): string => `.dudu-relay/${relay.id}`
@@ -196,7 +200,7 @@ export function processPrompt(
     `서로 기다릴 필요 없는 일은 {"parallel":[위 형식, ...]} 로 최대 ${MAX_PARALLEL}개를 동시에 맡기세요. 같은 파일을 고치는 일은 나누지 마세요. 모두 끝나면 한 번에 알려 드립니다.`,
     'pause 는 사용자 확인이 필요한 결정(설계 확정, 위험한 변경, 최종 승인 전)일 때 true 로 하세요.',
     '사용자가 이 창에서 상의하다가 "시작해줘" 라고 하면, 상의한 내용을 목표로 삼아 위 방식으로 맡기세요. 그 전에는 next.json 을 쓰지 마세요.',
-    `모두 끝나면 {"done":true,"summary":"결과 요약"} 을 쓰세요. ${relayDir(relay)} 폴더는 커밋하지 않습니다.`
+    `모두 끝나면 {"done":true,"summary":"결과 요약"} 을 쓰세요. 서로 다른 AI(Claude, Antigravity, Codex) 노드라도 같은 next.json 과 결과 파일 규칙으로 협업합니다. ${relayDir(relay)} 폴더는 커밋하지 않습니다.`
   ]
     .filter(Boolean)
     .join('\n')

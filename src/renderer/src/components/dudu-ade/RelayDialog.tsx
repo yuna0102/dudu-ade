@@ -11,7 +11,8 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { providerOf } from './AgentControls'
+import type { TerminalAgentModel } from '../../../../shared/dudu-ade-terminal-models'
+import { agentOfModel } from './antigravity-models'
 import { paneKeyOf } from './board-agent-labels'
 import { newBoardId } from './board-layout-state'
 import type { BoardTerminal } from './board-terminal-listing'
@@ -22,12 +23,12 @@ import { tellHead } from './relay-actions'
 import { RosterEditor } from './RosterEditor'
 import { useSavedState } from './use-saved-state'
 
-/** The roster entry a window's model matches, so a node reopened later starts on the same AI. */
-function memberFor(model: string | null | undefined, roster: readonly RelayMember[]): string {
-  const name = (model ?? '').toLowerCase()
-  const agent = providerOf(model)
+/** The roster entry a window's detected agent/model matches, so a node reopened later starts on the same AI. */
+function memberFor(info: TerminalAgentModel | undefined, roster: readonly RelayMember[]): string {
+  const name = (info?.model ?? '').toLowerCase()
+  const agent = agentOfModel(info)
   return (
-    roster.find((m) => m.agent === agent && m.model && name.includes(m.model))?.id ??
+    roster.find((m) => m.agent === agent && m.model && name.includes(m.model.toLowerCase()))?.id ??
     roster.find((m) => m.agent === agent)?.id ??
     'opus'
   )
@@ -44,12 +45,22 @@ export function RelayDialog({ terminals }: { terminals: BoardTerminal[] }): Reac
   const hasRelay = useDuduAdeStore((s) => !!s.board.relay)
   const activity = useDuduAdeStore((s) => s.agentActivity)
   const models = useDuduAdeStore((s) => s.terminalModels)
-  const modelOf = (t: BoardTerminal): string | null | undefined => models[paneKeyOf(t)]?.model
-  // '' opens the dialog from the add menu; the head starts on a Claude window (else the first one).
-  const claudeWindow = terminals.find((t) => providerOf(modelOf(t)) === 'claude')
+  const infoOf = (t: BoardTerminal): TerminalAgentModel | undefined => models[paneKeyOf(t)]
+  const modelOf = (t: BoardTerminal): string | null | undefined => infoOf(t)?.model
+  // '' opens the dialog from the add menu; prefer a Claude or Antigravity window before falling back to the first one.
+  const headCandidate =
+    terminals.find((t) => {
+      const info = infoOf(t)
+      return Boolean(info?.model || info?.agent) && agentOfModel(info) === 'claude'
+    }) ??
+    terminals.find((t) => {
+      const info = infoOf(t)
+      return Boolean(info?.model || info?.agent) && agentOfModel(info) === 'antigravity'
+    })
   const open = fromKey !== null
   const [headKey, setHeadKey] = useState<string | null>(null)
-  const head = terminals.find((t) => t.key === (headKey ?? fromKey)) ?? claudeWindow ?? terminals[0]
+  const head =
+    terminals.find((t) => t.key === (headKey ?? fromKey)) ?? headCandidate ?? terminals[0]
   const [left, setLeft] = useState<string[]>([])
   const [roles, setRoles] = useState<Record<string, string>>({})
   const [roster, setRoster] = useState<RelayMember[]>(relayRoster)
@@ -73,7 +84,7 @@ export function RelayDialog({ terminals }: { terminals: BoardTerminal[] }): Reac
         .slice(0, 6)}`,
       role: conductor ? '지휘' : roles[t.key]?.trim() || cardDisplayTitle(t, names),
       cardKey: t.key,
-      member: memberFor(modelOf(t), roster),
+      member: memberFor(infoOf(t), roster),
       conductor: conductor || undefined
     })
     const headNode = nodeOf(head, true)

@@ -104,13 +104,15 @@ export async function handOut(
   setRelay(() => ({ nodes, batch, proposal: undefined, done: undefined }))
   const relations = relayRelations(planned, store().board.links)
   const skills = await loadSkills()
+  const headHandle = terminalOf(headOf(planned), terminals)?.handle
   for (const ask of asks) {
     const node = nodes.find((n) => n.id === ask.node)
     if (!node) {
       continue
     }
+    const agent = memberOf(node.member).agent
     const fit =
-      memberOf(node.member).agent === 'claude'
+      agent === 'claude' || agent === 'antigravity'
         ? suggestSkills(`${node.role} ${ask.ask}`, skills)
         : []
     const prompt =
@@ -121,7 +123,7 @@ export async function handOut(
     const terminal = terminalOf(node, terminals)
     // A bound terminal that failed to take the prompt keeps its node; only an unbound node opens a window.
     const ok = terminal
-      ? await sendToCard(terminal, prompt).catch(() => false)
+      ? await sendToCard(terminal, prompt, headHandle).catch(() => false)
       : !!openNodeWindow(node.id, {
           member: node.member,
           worktreeId: relay.worktreeId,
@@ -141,8 +143,12 @@ export async function handOut(
 async function reportBatch(terminals: readonly BoardTerminal[], batch: number): Promise<void> {
   const relay = relayNow()
   const head = relay && terminalOf(headOf(relay), terminals)
+  const doneNode = relay?.nodes.find((n) => n.batch === batch && n.cardKey)
+  const fromHandle = doneNode ? terminalOf(doneNode, terminals)?.handle : undefined
   const sent =
-    relay && head && (await sendToCard(head, reportPrompt(relay, batch)).catch(() => false))
+    relay &&
+    head &&
+    (await sendToCard(head, reportPrompt(relay, batch), fromHandle).catch(() => false))
   if (!sent) {
     toast('헤드 터미널에 알리지 못했습니다. 창이 열려 있는지 확인해 주세요')
   }

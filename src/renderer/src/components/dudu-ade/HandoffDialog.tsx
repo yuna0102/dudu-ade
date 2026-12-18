@@ -19,7 +19,7 @@ import { cardDisplayTitle } from './BoardTerminalCard'
 import { useDuduAdeStore } from './dudu-ade-store'
 import { HANDOFF_PRESETS, handoffText, presetOf, type HandoffTask } from './handoff'
 import { sendHandoff } from './handoff-actions'
-import { providerOf } from './AgentControls'
+import { ANTIGRAVITY_EFFORTS, agentOfModel, useAntigravityModels } from './antigravity-models'
 
 const AGENTS: SlotAgent[] = ['claude', 'codex', 'antigravity']
 const AGENT_LABEL: Record<SlotAgent, string> = {
@@ -44,11 +44,13 @@ export function HandoffDialog({ terminals }: { terminals: BoardTerminal[] }): Re
   const [mode, setMode] = useSavedState<'new' | 'window'>('handoff.mode', 'new')
   const [agent, setAgent] = useSavedState<SlotAgent>('handoff.agent', presetOf('review').agent)
   const [model, setModel] = useSavedState('handoff.model', presetOf('review').model)
+  const [effort, setEffort] = useSavedState<string>('handoff.effort', presetOf('review').effort)
   const [toKey, setToKey] = useState('')
   const [applyPreset, setApplyPreset] = useSavedState('handoff.applyPreset', true)
   const [reply, setReply] = useSavedState('handoff.reply', true)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const agyModels = useAntigravityModels(!!from)
 
   const preset = presetOf(task)
   const to = others.find((terminal) => terminal.key === toKey) ?? others[0]
@@ -57,8 +59,11 @@ export function HandoffDialog({ terminals }: { terminals: BoardTerminal[] }): Re
     new Set(terminals.map((terminal) => cardDisplayTitle(terminal, names)))
   )
   const toName = mode === 'window' && to ? cardDisplayTitle(to, names) : newName
-  const toIsClaude =
-    !!to && !!models[paneKeyOf(to)]?.model && providerOf(models[paneKeyOf(to)]?.model) === 'claude'
+  const toInfo = to ? models[paneKeyOf(to)] : undefined
+  const toKnown = Boolean(toInfo?.model || toInfo?.agent)
+  const toAgent = toKnown ? agentOfModel(toInfo) : null
+  const toCanSwitch = toAgent === 'claude' || toAgent === 'antigravity'
+  const windowSwitchModel = toAgent === preset.agent ? preset.model : ''
 
   // The text is redrawn when the stage or receiver changes; edits after that are kept until then.
   useEffect(() => {
@@ -77,9 +82,11 @@ export function HandoffDialog({ terminals }: { terminals: BoardTerminal[] }): Re
   }, [fromKey, task, toName])
 
   const pickTask = (next: HandoffTask): void => {
+    const chosen = presetOf(next)
     setTask(next)
-    setAgent(presetOf(next).agent)
-    setModel(presetOf(next).model)
+    setAgent(chosen.agent)
+    setModel(chosen.model)
+    setEffort(chosen.effort)
   }
   const send = async (): Promise<void> => {
     if (!from) {
@@ -94,11 +101,19 @@ export function HandoffDialog({ terminals }: { terminals: BoardTerminal[] }): Re
       reply,
       target:
         mode === 'window' && to
-          ? { kind: 'window', terminal: to, name: toName, applyPreset: applyPreset && toIsClaude }
+          ? {
+              kind: 'window',
+              terminal: to,
+              name: toName,
+              applyPreset: applyPreset && toCanSwitch,
+              model: windowSwitchModel,
+              effort: preset.effort
+            }
           : {
               kind: 'new',
               agent,
-              model: agent === 'claude' ? model : '',
+              model: agent === 'claude' || agent === 'antigravity' ? model : '',
+              effort: agent === 'claude' || agent === 'antigravity' ? effort : undefined,
               name: toName,
               worktreeId: from.worktreeId
             }
@@ -158,7 +173,11 @@ export function HandoffDialog({ terminals }: { terminals: BoardTerminal[] }): Re
               <select
                 className="h-6 rounded border border-border bg-background px-1 text-xs"
                 value={agent}
-                onChange={(event) => setAgent(event.target.value as SlotAgent)}
+                onChange={(event) => {
+                  const next = event.target.value as SlotAgent
+                  setAgent(next)
+                  setModel(next === 'claude' ? 'opus' : '')
+                }}
                 onClick={(event) => event.stopPropagation()}
                 aria-label="AI"
               >
@@ -179,6 +198,39 @@ export function HandoffDialog({ terminals }: { terminals: BoardTerminal[] }): Re
                   {['fable', 'opus', 'sonnet', 'haiku'].map((entry) => (
                     <option key={entry} value={entry}>
                       {entry}
+                    </option>
+                  ))}
+                </select>
+              ) : agent === 'antigravity' ? (
+                <select
+                  className="h-6 max-w-44 rounded border border-border bg-background px-1 text-xs"
+                  value={model}
+                  onChange={(event) => setModel(event.target.value)}
+                  onClick={(event) => event.stopPropagation()}
+                  aria-label="모델"
+                >
+                  <option value="">기본 모델</option>
+                  {agyModels.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              {agent === 'claude' || agent === 'antigravity' ? (
+                <select
+                  className="h-6 rounded border border-border bg-background px-1 text-xs"
+                  value={effort}
+                  onChange={(event) => setEffort(event.target.value)}
+                  onClick={(event) => event.stopPropagation()}
+                  aria-label="노력 수준"
+                >
+                  {(agent === 'antigravity'
+                    ? ANTIGRAVITY_EFFORTS
+                    : (['low', 'medium', 'high', 'xhigh'] as const)
+                  ).map((level) => (
+                    <option key={level} value={level}>
+                      {level}
                     </option>
                   ))}
                 </select>
@@ -217,12 +269,12 @@ export function HandoffDialog({ terminals }: { terminals: BoardTerminal[] }): Re
             <label className="mt-1.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
               <input
                 type="checkbox"
-                checked={applyPreset && toIsClaude}
-                disabled={!toIsClaude}
+                checked={applyPreset && toCanSwitch}
+                disabled={!toCanSwitch}
                 onChange={(event) => setApplyPreset(event.target.checked)}
               />
-              {toIsClaude
-                ? `보내기 전에 ${preset.model}, ${preset.effort} 로 바꾸기`
+              {toCanSwitch
+                ? `보내기 전에 ${windowSwitchModel ? `${windowSwitchModel}, ` : ''}${preset.effort} 로 바꾸기`
                 : '이 창은 모델을 바꿀 수 없어 그대로 보냅니다'}
             </label>
           </button>

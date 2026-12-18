@@ -24,6 +24,8 @@ export type BoardTerminal = {
   leafId: string
   connected: boolean
   lastOutputAt: number | null
+  /** True when the PTY emitted bytes in the current poll window (fallback for hookless TUIs like Antigravity). */
+  recentOutput?: boolean
   /** Set for a structured chat session card (no PTY). */
   chat?: { sessionId: string; agent?: AgentType }
 }

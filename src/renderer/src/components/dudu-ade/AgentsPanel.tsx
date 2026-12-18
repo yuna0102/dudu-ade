@@ -2,28 +2,23 @@ import { InstructionScorePanel } from './InstructionScorePanel'
 import { scoreTone, type InstructionScore } from './instruction-score'
 import { useInstructionScores } from './use-instruction-scores'
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Pencil, Plus, RefreshCw, X } from 'lucide-react'
+import { Check, Pencil, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/sidebar/CommentMarkdown'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
 import type {
   AgentInstructionFile,
-  AgentInstructionGroup,
-  AgentToolStatus
+  AgentInstructionGroup
 } from '../../../../shared/dudu-ade-terminal-models'
 import { AGENTS_COPY } from './agents-copy'
-import { limitsLine } from './AgentControls'
+import { AgentsDashboard, openAccountSettings } from './AgentsDashboard'
 import { useDuduAdeStore } from './dudu-ade-store'
 import { SearchBox, SkillList } from './SkillList'
 
-const GROUP_ORDER: AgentInstructionGroup[] = ['common', 'claude', 'codex', 'antigravity', 'grok']
+export { openAccountSettings }
 
-export function openAccountSettings(): void {
-  const store = useAppStore.getState()
-  store.openSettingsTarget({ pane: 'accounts', repoId: null })
-  store.openSettingsPage()
-}
+const GROUP_ORDER: AgentInstructionGroup[] = ['common', 'claude', 'codex', 'antigravity', 'grok']
 
 /** The 에이전트 panel body; the tab comes from the sidebar group. */
 export function AgentsPanel(): React.JSX.Element {
@@ -34,75 +29,7 @@ export function AgentsPanel(): React.JSX.Element {
   if (tab === 'skills') {
     return <FileBrowser load={() => window.api.shell.duduAdeAgentSkills?.()} grouped={false} />
   }
-  return <Dashboard />
-}
-
-function Dashboard(): React.JSX.Element {
-  const [tools, setTools] = useState<AgentToolStatus[]>([])
-  const models = useDuduAdeStore((s) => s.terminalModels)
-  const rateLimits = useAppStore((s) => s.rateLimits)
-  useEffect(() => {
-    void window.api.shell.duduAdeAgentTools?.().then((found) => setTools(found ?? []))
-  }, [])
-  const windows = Object.values(models).filter((entry) => entry.model)
-  return (
-    <div className="h-full overflow-auto scrollbar-sleek p-6">
-      <div className="mx-auto flex max-w-4xl flex-col gap-6">
-        <section>
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">{AGENTS_COPY.tools}</h2>
-            <Button size="xs" variant="outline" onClick={openAccountSettings}>
-              <Plus />
-              {AGENTS_COPY.connectHint}
-            </Button>
-          </div>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            {tools.map((tool) => (
-              <div key={tool.agent} className="rounded-lg border border-border p-3">
-                <div className="text-sm font-medium">{AGENTS_COPY.groups[tool.agent]}</div>
-                <div className="mt-1 font-mono text-2xs text-muted-foreground">{tool.command}</div>
-                <div
-                  className={cn(
-                    'mt-2 text-xs',
-                    tool.installed ? 'text-emerald-500' : 'text-muted-foreground'
-                  )}
-                >
-                  {tool.installed ? AGENTS_COPY.installed : AGENTS_COPY.notInstalled}
-                </div>
-                <div className="mt-1 text-2xs text-muted-foreground">
-                  {AGENTS_COPY.usage}: {limitsLine(rateLimits[tool.agent])}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-        <section>
-          <h2 className="mb-2 text-sm font-semibold">{AGENTS_COPY.windows}</h2>
-          {windows.length === 0 ? (
-            <div className="text-xs text-muted-foreground">{AGENTS_COPY.noWindows}</div>
-          ) : (
-            <div className="divide-y divide-border rounded-lg border border-border">
-              {windows.map((entry, index) => (
-                <div
-                  key={entry.sessionId ?? index}
-                  className="flex items-center gap-3 px-3 py-2 text-xs"
-                >
-                  <span className="min-w-0 flex-1 truncate">
-                    {entry.name ?? entry.sessionId?.slice(0, 8)}
-                  </span>
-                  <span className="font-mono">{entry.model}</span>
-                  <span className="w-16 text-right text-muted-foreground">
-                    {entry.effort ?? ''}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-        <p className="text-xs text-muted-foreground">{AGENTS_COPY.usageLater}</p>
-      </div>
-    </div>
-  )
+  return <AgentsDashboard />
 }
 
 function FileBrowser({

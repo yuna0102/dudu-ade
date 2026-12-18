@@ -110,24 +110,46 @@ export function frontmatterDescription(text: string): string | undefined {
   return value || undefined
 }
 
-export async function listSkillFiles(home = homedir()): Promise<AgentInstructionFile[]> {
-  const root = join(home, '.claude', 'skills')
-  const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
+export async function listSkillFiles(
+  home = homedir(),
+  projectRoots: readonly string[] = []
+): Promise<AgentInstructionFile[]> {
+  // Claude skills stay first; Antigravity global and workspace .agents/skills folders are added without duplicates.
+  const roots = [
+    join(home, '.claude', 'skills'),
+    join(home, '.gemini', 'config', 'skills'),
+    join(home, '.gemini', 'antigravity', 'skills'),
+    join(home, '.agents', 'skills'),
+    ...projectRoots.map((root) => join(root, '.agents', 'skills'))
+  ]
+  const seenPaths = new Set<string>()
+  const seenNames = new Set<string>()
   const skills: AgentInstructionFile[] = []
-  for (const entry of entries) {
-    const path = join(root, entry.name, 'SKILL.md')
-    const text = await readFile(path, 'utf8').catch(() => null)
-    if (text === null) {
+  for (const root of roots) {
+    if (isPrivate(root)) {
       continue
     }
-    const description = frontmatterDescription(text)
-    skills.push({
-      path,
-      group: 'skill',
-      label: entry.name,
-      exists: true,
-      ...(description ? { description } : {})
-    })
+    const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
+    for (const entry of entries) {
+      const path = join(root, entry.name, 'SKILL.md')
+      if (seenPaths.has(path) || seenNames.has(entry.name) || isPrivate(path)) {
+        continue
+      }
+      const text = await readFile(path, 'utf8').catch(() => null)
+      if (text === null) {
+        continue
+      }
+      seenPaths.add(path)
+      seenNames.add(entry.name)
+      const description = frontmatterDescription(text)
+      skills.push({
+        path,
+        group: 'skill',
+        label: entry.name,
+        exists: true,
+        ...(description ? { description } : {})
+      })
+    }
   }
   return skills.sort((a, b) => a.label.localeCompare(b.label))
 }
@@ -156,7 +178,9 @@ export function registerAgentInstructionHandlers(getProjectRoots: () => string[]
   ipcMain.handle('duduAde:agentInstructions', async () =>
     remember(await listInstructionFiles(getProjectRoots()))
   )
-  ipcMain.handle('duduAde:agentSkills', async () => remember(await listSkillFiles()))
+  ipcMain.handle('duduAde:agentSkills', async () =>
+    remember(await listSkillFiles(homedir(), getProjectRoots()))
+  )
   ipcMain.handle('duduAde:agentTools', () => toolStatus())
 
   ipcMain.handle(

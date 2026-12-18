@@ -346,7 +346,7 @@ export function RelayPopover({
                 )
               ]}
               terminal={terminal}
-              canSend={view.tone.includes('orange')}
+              canSend={view.tone.includes('orange') || view.tone.includes('sky')}
             />
             <button
               type="button"

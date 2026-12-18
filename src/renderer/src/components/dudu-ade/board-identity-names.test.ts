@@ -30,4 +30,14 @@ describe('window names across boards', () => {
     )
     expect(kept.names).toEqual({ k1: '내 이름' })
   })
+  it('replaces a generic Terminal N name when a real renamed title arrives', () => {
+    const renamed = recordIdentities(
+      board({ k1: 'Terminal 11' }),
+      [{ key: 'k1', name: '탐색 에이전트' }],
+      1
+    )
+    expect(renamed.names).toEqual({ k1: '탐색 에이전트' })
+    const unchanged = recordIdentities(renamed, [{ key: 'k1', name: '임시 제목' }], 1)
+    expect(unchanged.names).toEqual({ k1: '탐색 에이전트' })
+  })
 })

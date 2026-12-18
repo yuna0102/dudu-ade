@@ -26,12 +26,26 @@ const endOf = (terminal: BoardTerminal, name: string): LinkEnd => ({
 })
 
 export type HandoffTarget =
-  | { kind: 'window'; terminal: BoardTerminal; name: string; applyPreset: boolean }
-  | { kind: 'new'; agent: SlotAgent; model: string; name: string; worktreeId: string }
+  | {
+      kind: 'window'
+      terminal: BoardTerminal
+      name: string
+      applyPreset: boolean
+      model?: string
+      effort?: string
+    }
+  | {
+      kind: 'new'
+      agent: SlotAgent
+      model: string
+      effort?: string
+      name: string
+      worktreeId: string
+    }
 
 /**
- * Sends the handoff. An open Claude window can first switch to the stage's model and effort; a new window opens
- * with the text as its first prompt and goes next to the sending card.
+ * Sends the handoff. An open Claude or Antigravity window can first switch to the stage's model and effort; a new
+ * window opens with the text as its first prompt and goes next to the sending card.
  */
 export async function sendHandoff(args: {
   from: BoardTerminal
@@ -47,8 +61,14 @@ export async function sendHandoff(args: {
   if (target.kind === 'window') {
     if (target.applyPreset) {
       const preset = presetOf(task)
-      await sendToCard(target.terminal, `/model ${preset.model}`)
-      await sendToCard(target.terminal, `/effort ${preset.effort}`)
+      const nextModel = (target.model ?? preset.model).trim()
+      const nextEffort = (target.effort ?? preset.effort).trim()
+      if (nextModel) {
+        await sendToCard(target.terminal, `/model ${nextModel}`)
+      }
+      if (nextEffort) {
+        await sendToCard(target.terminal, `/effort ${nextEffort}`)
+      }
     }
     const sent = await sendToCard(target.terminal, text, from.handle).catch(() => false)
     if (sent) {
@@ -60,6 +80,7 @@ export async function sendHandoff(args: {
   const tabId = launchAgentWindow({
     agent: target.agent,
     model: target.model,
+    effort: target.effort,
     worktreeId: target.worktreeId,
     name: target.name,
     prompt: text

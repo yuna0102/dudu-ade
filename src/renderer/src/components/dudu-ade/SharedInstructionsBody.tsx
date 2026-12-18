@@ -20,15 +20,19 @@ const AGENTS = (status: SharedInstructionStatus) => [
       : '파일 없음'
   },
   {
-    name: 'Gemini',
+    name: 'Gemini (Antigravity)',
     file: 'GEMINI.md',
     tone: 'border-sky-400/70',
-    ok: status.gemini.imports,
-    how: status.gemini.exists
-      ? status.gemini.imports
-        ? '@AGENTS.md 가져옴'
-        : '가져오기 줄 없음'
-      : '파일 없음'
+    ok: status.agents || status.gemini.imports,
+    how: status.agents
+      ? status.gemini.exists
+        ? 'AGENTS.md 직접 읽음, GEMINI.md 도 적용'
+        : 'AGENTS.md 직접 읽음'
+      : status.gemini.exists
+        ? status.gemini.imports
+          ? '@AGENTS.md 가져옴'
+          : '가져오기 줄 없음'
+        : '파일 없음'
   },
   {
     name: 'Codex',

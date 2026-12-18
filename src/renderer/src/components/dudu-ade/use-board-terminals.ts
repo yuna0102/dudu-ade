@@ -7,9 +7,19 @@ import {
 } from '@/components/tab-bar/terminal-tab-activity-status'
 import { listLocalBoardTerminals, type BoardTerminal } from './board-terminal-listing'
 import { useDuduAdeStore } from './dudu-ade-store'
-import type { TerminalHandoff } from '../../../../shared/dudu-ade-terminal-models'
+import { normalizeAgentKind } from './antigravity-models'
+import type {
+  TerminalAgentModel,
+  TerminalHandoff
+} from '../../../../shared/dudu-ade-terminal-models'
 
 const BOARD_REFRESH_MS = 5_000
+/** Slightly over BOARD_REFRESH_MS so a streaming non-Claude TUI (e.g. Antigravity without hooks) stays working across polls. */
+const LIVE_OUTPUT_WINDOW_MS = 6_500
+
+export function hasRecentAgentOutput(lastOutputAt: number | null, now = Date.now()): boolean {
+  return lastOutputAt !== null && now - lastOutputAt < LIVE_OUTPUT_WINDOW_MS
+}
 
 /** Polls the local runtime while the board is open; structural changes only (output streams through each card). */
 export function useBoardTerminals(): {
@@ -21,7 +31,12 @@ export function useBoardTerminals(): {
   const [loaded, setLoaded] = useState(false)
   const refresh = useCallback(() => {
     void listLocalBoardTerminals()
-      .then((next) => {
+      .then((raw) => {
+        const now = Date.now()
+        const next = raw.map((terminal) => ({
+          ...terminal,
+          recentOutput: hasRecentAgentOutput(terminal.lastOutputAt, now)
+        }))
         setTerminals((current) => (sameTerminals(current, next) ? current : next))
       })
       .catch(() => undefined)
@@ -44,7 +59,8 @@ function sameTerminals(a: BoardTerminal[], b: BoardTerminal[]): boolean {
         terminal.key === other.key &&
         terminal.ptyId === other.ptyId &&
         terminal.title === other.title &&
-        terminal.connected === other.connected
+        terminal.connected === other.connected &&
+        terminal.recentOutput === other.recentOutput
       )
     })
   )
@@ -64,6 +80,7 @@ export type BoardTerminalMeta = {
 export function useBoardTerminalMeta(
   terminals: readonly BoardTerminal[]
 ): Map<string, BoardTerminalMeta> {
+  const models = useDuduAdeStore((s) => s.terminalModels)
   const encoded = useAppStore((s) =>
     terminals
       .map((terminal) => {
@@ -73,7 +90,7 @@ export function useBoardTerminalMeta(
         if (!tab) {
           return `${terminal.key}\u00010\u0001\u0001`
         }
-        const status = resolveTerminalTabActivityStatus({
+        let status = resolveTerminalTabActivityStatus({
           tab,
           agentStatusByPaneKey: s.agentStatusByPaneKey,
           agentStatusEpoch: s.agentStatusEpoch,
@@ -81,6 +98,23 @@ export function useBoardTerminalMeta(
           ptyIdsByTabId: s.ptyIdsByTabId,
           terminalLayout: s.terminalLayoutsByTabId?.[tab.id]
         })
+        const paneKey = `${terminal.tabId}:${terminal.leafId}`
+        const fg = s.paneForegroundAgentByPaneKey?.[paneKey]
+        const agent = models[paneKey]?.agent ?? normalizeAgentKind(fg?.agent)
+        const hooklessNonClaude =
+          agent !== null &&
+          agent !== 'claude' &&
+          !fg?.shellForeground &&
+          !s.agentStatusByPaneKey?.[paneKey]
+        if (
+          hooklessNonClaude &&
+          status !== 'working' &&
+          status !== 'permission' &&
+          status !== 'monitoring' &&
+          terminal.recentOutput
+        ) {
+          status = 'working'
+        }
         const unread = terminalTabHasUnreadActivity({
           terminalTabId: tab.id,
           unreadTerminalTabs: s.unreadTerminalTabs,
@@ -107,7 +141,62 @@ export function useBoardTerminalMeta(
 
 const MODEL_POLL_MS = 5_000
 
-/** Polls Claude Code models per pane while the app runs; skipped on hosts without the desktop bridge. */
+const FALLBACK_MODEL_NAME = {
+  claude: 'Claude',
+  antigravity: 'Antigravity',
+  codex: 'Codex',
+  grok: 'Grok'
+} as const
+
+/** Fills in panes Orca's runtime already knows (e.g. Antigravity/Codex foreground panes) without overriding process reads. */
+function mergeRuntimeAgentModels(
+  fromProcess: Record<string, TerminalAgentModel>
+): Record<string, TerminalAgentModel> {
+  const appState = useAppStore.getState()
+  const fgByPane = appState.paneForegroundAgentByPaneKey ?? {}
+  const merged: Record<string, TerminalAgentModel> = { ...fromProcess }
+  for (const [paneKey, entry] of Object.entries(appState.agentStatusByPaneKey ?? {})) {
+    // Once a pane returns to its shell, never keep stale hook agent identity that would send slash commands to a shell.
+    if (fgByPane[paneKey]?.shellForeground) {
+      continue
+    }
+    const agent = normalizeAgentKind(entry?.agentType)
+    const runtimeModel = entry?.model?.trim() || null
+    const existing = merged[paneKey]
+    if (existing) {
+      if (!existing.agent && agent) {
+        merged[paneKey] = { ...existing, agent }
+      }
+      if ((!existing.model || existing.model === 'Antigravity') && runtimeModel) {
+        merged[paneKey] = { ...merged[paneKey], model: runtimeModel }
+      }
+    } else if (agent || runtimeModel) {
+      merged[paneKey] = {
+        model: runtimeModel ?? (agent ? FALLBACK_MODEL_NAME[agent] : null),
+        effort: null,
+        ...(agent ? { agent } : {})
+      }
+    }
+  }
+  for (const [paneKey, fg] of Object.entries(fgByPane)) {
+    if (!fg || fg.shellForeground || !fg.agent) {
+      continue
+    }
+    const agent = normalizeAgentKind(fg.agent)
+    if (!agent) {
+      continue
+    }
+    const existing = merged[paneKey]
+    if (!existing) {
+      merged[paneKey] = { model: FALLBACK_MODEL_NAME[agent], effort: null, agent }
+    } else if (!existing.agent) {
+      merged[paneKey] = { ...existing, agent }
+    }
+  }
+  return merged
+}
+
+/** Polls running agent models (Claude, Antigravity, Codex, Grok) per pane while the app runs. */
 export function useTerminalModelPoller(): void {
   useEffect(() => {
     const read = window.api.shell.duduAdeTerminalAgentModels
@@ -118,10 +207,11 @@ export function useTerminalModelPoller(): void {
     const poll = (): void => {
       void read()
         .then((models) => {
-          const encoded = JSON.stringify(models)
+          const combined = mergeRuntimeAgentModels(models)
+          const encoded = JSON.stringify(combined)
           if (encoded !== last) {
             last = encoded
-            useDuduAdeStore.getState().setTerminalModels(models)
+            useDuduAdeStore.getState().setTerminalModels(combined)
           }
         })
         .catch(() => undefined)

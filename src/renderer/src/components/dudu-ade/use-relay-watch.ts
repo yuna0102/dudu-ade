@@ -71,10 +71,8 @@ export function useRelayWatch(
     .filter((n) => n.state === 'running' || n.state === 'seen')
     .flatMap((n) => {
       const terminal = terminals.find((t) => t.key === n.cardKey)
-      const usage = usageFor(
-        nodeAgent(n, terminal ? models[paneKeyOf(terminal)]?.model : null),
-        limits
-      )
+      const info = terminal ? models[paneKeyOf(terminal)] : undefined
+      const usage = usageFor(nodeAgent(n, info), limits, info?.model)
       // No usage yet (startup, failed fetch) says nothing about the limit; leave the node as it is.
       return usage ? [`${n.id}:${isLimited(usage) ? 1 : 0}`] : []
     })

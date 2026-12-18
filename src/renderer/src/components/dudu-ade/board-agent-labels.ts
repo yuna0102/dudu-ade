@@ -41,7 +41,7 @@ export const BUCKET_LABELS: Record<BoardAgentBucket, string> = {
   waiting: '대기'
 }
 
-export type ModelFamily = 'opus' | 'sonnet' | 'haiku' | 'fable' | 'other'
+export type ModelFamily = 'opus' | 'sonnet' | 'haiku' | 'fable' | 'gemini' | 'codex' | 'other'
 
 export function modelFamily(model: string): ModelFamily {
   const lower = model.toLowerCase()
@@ -57,14 +57,48 @@ export function modelFamily(model: string): ModelFamily {
   if (lower.includes('fable')) {
     return 'fable'
   }
+  if (/gemini|neon|argon|carbon|hydrogen|antigravity|flash|^pro$/.test(lower)) {
+    return 'gemini'
+  }
+  if (/codex|gpt-/.test(lower)) {
+    return 'codex'
+  }
   return 'other'
 }
 
-/** "claude-opus-5-5" -> "Opus"; unknown families keep a short form of their own name. */
+/** "claude-opus-5-5" -> "Opus", "gemini-4-neon" -> "Neon"; unknown families keep a short form of their own name. */
 export function modelShortLabel(model: string): string {
   const family = modelFamily(model)
-  if (family !== 'other') {
+  if (family === 'opus' || family === 'sonnet' || family === 'haiku' || family === 'fable') {
     return family[0].toUpperCase() + family.slice(1)
+  }
+  if (family === 'gemini') {
+    const lower = model.toLowerCase()
+    if (lower.includes('neon')) {
+      return 'Neon'
+    }
+    if (lower.includes('carbon')) {
+      return 'Carbon'
+    }
+    if (lower.includes('argon')) {
+      return 'Argon'
+    }
+    if (
+      lower.includes('flash_lite') ||
+      lower.includes('flash-lite') ||
+      lower.includes('flash lite')
+    ) {
+      return 'Flash Lite'
+    }
+    if (lower.includes('flash') || lower.includes('hydrogen')) {
+      return 'Flash'
+    }
+    if (/\bpro\b/.test(lower)) {
+      return 'Gemini Pro'
+    }
+    if (lower === 'antigravity') {
+      return 'Gemini'
+    }
   }
   const short = model.replace(/^claude-/, '').replace(/\[.*\]$/, '')
   return short.length > 14 ? `${short.slice(0, 13)}…` : short
@@ -75,6 +109,8 @@ export const MODEL_BADGE_CLASSES: Record<ModelFamily, string> = {
   sonnet: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
   haiku: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   fable: 'bg-orange-500/15 text-orange-700 dark:text-orange-300',
+  gemini: 'bg-blue-500/15 text-blue-600 dark:text-blue-300',
+  codex: 'bg-teal-500/15 text-teal-700 dark:text-teal-300',
   other: 'bg-muted text-muted-foreground'
 }
 

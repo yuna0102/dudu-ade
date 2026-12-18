@@ -1,3 +1,4 @@
+import { registerAntigravityModelsHandler, readAntigravityDefaultModel } from './antigravity-models'
 import { registerGitBranchesHandler } from './git-branches'
 import { registerAgentToolUsesHandler } from './agent-tools'
 import { registerRelayFileHandlers } from './relay-files'
@@ -20,12 +21,34 @@ import { registerBoardRestoreHandler } from './board-restore'
 import { registerTranscriptAssetHandlers } from './transcript-assets'
 import { registerArtifactPageHandlers } from './artifact-page-protocol'
 import { registerFormSavedWatch } from './form-saved-watch'
+import {
+  effortFromCommand,
+  envValue,
+  modelFlagFromCommand,
+  nameFromCommand,
+  parseAgentProcesses,
+  parseClaudeProcesses,
+  resumeIdFromCommand,
+  type AgentProcess,
+  type ClaudeProcess
+} from './terminal-process-parse'
+
+export {
+  effortFromCommand,
+  envValue,
+  modelFlagFromCommand,
+  nameFromCommand,
+  parseAgentProcesses,
+  parseClaudeProcesses,
+  resumeIdFromCommand,
+  type AgentProcess
+}
 
 const TAIL_BYTES = 256 * 1024
 const PS_TIMEOUT_MS = 4_000
 
-type ClaudeProcess = { pid: number; command: string }
 export type ClaudePane = ClaudeProcess & { paneKey: string; configDir: string }
+export type AgentPane = AgentProcess & { paneKey: string; configDir: string }
 type CachedModel = { mtimeMs: number; size: number; model: string | null }
 
 // Session logs only change when a turn lands; unchanged files cost one stat.
@@ -40,36 +63,6 @@ function run(command: string, args: string[]): Promise<string> {
       (error, stdout) => resolve(error ? '' : stdout)
     )
   })
-}
-
-/** `claude` CLI processes (native binary or a path ending in /claude) from `ps -o pid=,command=`. */
-export function parseClaudeProcesses(psOutput: string): ClaudeProcess[] {
-  const found: ClaudeProcess[] = []
-  for (const line of psOutput.split('\n')) {
-    const match = /^\s*(\d+)\s+(\S+)(.*)$/.exec(line)
-    if (!match) {
-      continue
-    }
-    const executable = match[2]
-    if (executable === 'claude' || executable.endsWith('/claude')) {
-      found.push({ pid: Number(match[1]), command: `${executable}${match[3]}` })
-    }
-  }
-  return found
-}
-
-/** Reads one env var out of `ps eww` output (values containing spaces are cut at the first space). */
-export function envValue(psEnvLine: string, name: string): string | null {
-  return new RegExp(`(?:^|\\s)${name}=(\\S+)`).exec(psEnvLine)?.[1] ?? null
-}
-
-export function effortFromCommand(command: string): string | null {
-  return /\s--effort[\s=](\S+)/.exec(command)?.[1] ?? null
-}
-
-/** `-n <name>` from the command line; ps drops the quotes, so the name runs to the next flag. */
-export function nameFromCommand(command: string): string | null {
-  return /\s(?:-n|--name)[\s=]+([^-\s][^]*?)(?=\s+--?[a-zA-Z]|$)/.exec(command)?.[1]?.trim() || null
 }
 
 /** Claude Code names a project folder after its cwd with every non-alphanumeric character as '-'. */
@@ -150,12 +143,12 @@ async function sessionLogModel(configDir: string, pid: number): Promise<string |
   }
 }
 
-/** Running Claude Code processes that belong to an Orca pane, with their config folder. */
-export async function readClaudePanes(): Promise<ClaudePane[]> {
+/** Running agent CLI processes (Claude, Antigravity, Codex, Grok) that belong to an Orca pane. */
+export async function readAgentPanes(): Promise<AgentPane[]> {
   if (process.platform === 'win32') {
     return []
   }
-  const processes = parseClaudeProcesses(await run('ps', ['-axww', '-o', 'pid=,command=']))
+  const processes = parseAgentProcesses(await run('ps', ['-axww', '-o', 'pid=,command=']))
   if (processes.length === 0) {
     return []
   }
@@ -173,7 +166,7 @@ export async function readClaudePanes(): Promise<ClaudePane[]> {
       envByPid.set(pid, line)
     }
   }
-  return processes.flatMap(({ pid, command }) => {
+  return processes.flatMap(({ pid, command, agent }) => {
     const env = envByPid.get(pid) ?? ''
     const paneKey = envValue(env, 'ORCA_PANE_KEY')
     return paneKey
@@ -181,6 +174,7 @@ export async function readClaudePanes(): Promise<ClaudePane[]> {
           {
             pid,
             command,
+            agent,
             paneKey,
             configDir: envValue(env, 'CLAUDE_CONFIG_DIR') ?? join(homedir(), '.claude')
           }
@@ -189,22 +183,50 @@ export async function readClaudePanes(): Promise<ClaudePane[]> {
   })
 }
 
-/** Model and effort per Orca pane key (`tabId:leafId`) for every running Claude Code process. */
+/** Running Claude Code processes that belong to an Orca pane, with their config folder. */
+export async function readClaudePanes(): Promise<ClaudePane[]> {
+  return (await readAgentPanes())
+    .filter((entry) => entry.agent === 'claude')
+    .map(({ pid, command, paneKey, configDir }) => ({ pid, command, paneKey, configDir }))
+}
+
+/** Model, agent kind and effort per Orca pane key (`tabId:leafId`) for every running agent process. */
 export async function readTerminalAgentModels(): Promise<Record<string, TerminalAgentModel>> {
   const result: Record<string, TerminalAgentModel> = {}
+  const panes = await readAgentPanes()
+  const agyDefault = panes.some((p) => p.agent === 'antigravity')
+    ? await readAntigravityDefaultModel()
+    : null
   await Promise.all(
-    (await readClaudePanes()).map(async ({ pid, command, paneKey, configDir }) => {
-      const model =
-        (await sessionLogModel(configDir, pid)) ?? /\s--model[\s=](\S+)/.exec(command)?.[1] ?? null
-      const sessionId = await sessionIdOf(configDir, pid)
-      const resumeId = /\s--resume[\s=](\S+)/.exec(command)?.[1]
-      const name = nameFromCommand(command)
+    panes.map(async ({ pid, command, agent, paneKey, configDir }) => {
+      if (agent === 'claude') {
+        const model = (await sessionLogModel(configDir, pid)) ?? modelFlagFromCommand(command)
+        const sessionId = await sessionIdOf(configDir, pid)
+        const resumeId = resumeIdFromCommand(command)
+        const name = nameFromCommand(command)
+        result[paneKey] = {
+          model,
+          effort: effortFromCommand(command),
+          agent,
+          ...(sessionId ? { sessionId } : {}),
+          ...(resumeId ? { resumeId } : {}),
+          ...(name ? { name } : {})
+        }
+        return
+      }
+      const flagModel = modelFlagFromCommand(command)
+      const fallbackModel =
+        agent === 'antigravity'
+          ? (agyDefault ?? 'Antigravity')
+          : agent === 'codex'
+            ? 'Codex'
+            : 'Grok'
+      const resumeId = resumeIdFromCommand(command)
       result[paneKey] = {
-        model,
+        model: flagModel ?? fallbackModel,
         effort: effortFromCommand(command),
-        ...(sessionId ? { sessionId } : {}),
-        ...(resumeId ? { resumeId } : {}),
-        ...(name ? { name } : {})
+        agent,
+        ...(resumeId ? { resumeId } : {})
       }
     })
   )
@@ -227,6 +249,7 @@ export function registerDuduAdeHandlers(getProjectRoots: () => string[] = () => 
   registerTranscriptAssetHandlers(readClaudePanes)
   registerArtifactPageHandlers()
   registerFormSavedWatch()
+  registerAntigravityModelsHandler()
   ipcMain.handle('duduAde:terminalAgentModels', () => readTerminalAgentModels())
   ipcMain.handle('duduAde:terminalHandoffs', () => recentTerminalHandoffs())
   ipcMain.handle('duduAde:recordHandoff', (_event, from: unknown, to: unknown) => {
