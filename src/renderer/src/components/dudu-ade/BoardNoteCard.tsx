@@ -15,7 +15,8 @@ import {
   Share2,
   Bell,
   Plug,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Workflow
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -29,6 +30,8 @@ import { SharedInstructionsBody } from './SharedInstructionsBody'
 import { DecisionsBody } from './DecisionsBody'
 import { ToolsBody } from './ToolsBody'
 import { ImageBody } from './ImageBody'
+import { RelayCardBody } from './RelayCardBody'
+import { stopRelay } from './relay-actions'
 import { GitStatusBody } from './GitStatusBody'
 import { EditableCardTitle } from './EditableCardTitle'
 import { BoardMarkdownBody } from './BoardMarkdownBody'
@@ -52,7 +55,8 @@ const KIND_META: Record<BoardNote['kind'], { label: string; icon: typeof StickyN
   shared: { label: '공유 지침', icon: Share2 },
   decisions: { label: '결정 대기', icon: Bell },
   tools: { label: '외부 툴 상태', icon: Plug },
-  image: { label: '이미지', icon: ImageIcon }
+  image: { label: '이미지', icon: ImageIcon },
+  relay: { label: '릴레이', icon: Workflow }
 }
 
 export function noteKindLabel(kind: BoardNote['kind']): string {
@@ -153,6 +157,8 @@ export const BoardNoteCard = memo(function BoardNoteCard({
     body = <ImageBody filePath={note.filePath ?? ''} onFile={(filePath) => update({ filePath })} />
   } else if (note.kind === 'decisions') {
     body = <DecisionsBody />
+  } else if (note.kind === 'relay') {
+    body = <RelayCardBody />
   } else if (note.kind === 'tools') {
     body = <ToolsBody repoPath={note.repoPath} onRepo={(repoPath) => update({ repoPath })} />
   } else if (note.kind === 'shared') {
@@ -182,7 +188,13 @@ export const BoardNoteCard = memo(function BoardNoteCard({
       zoom={zoom}
       highlighted={highlighted}
       onCommit={(next, change) => onCommitCard(noteKey, next, change)}
-      onRemove={() => removeCard(noteKey)}
+      onRemove={() => {
+        // Removing the relay card ends the relay; terminals and their links stay.
+        if (note.kind === 'relay') {
+          stopRelay()
+        }
+        removeCard(noteKey)
+      }}
       onStartLink={onStartLink ? (event) => onStartLink(noteKey, event) : undefined}
       icon={<Icon className="size-3.5 shrink-0 text-muted-foreground" />}
       title={

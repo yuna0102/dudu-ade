@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronRight, Maximize2, Minimize2, Play, Send, Workflow, X } from 'lucide-react'
+import { Play, Send, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
@@ -28,23 +28,23 @@ import { resendNodes, stuckNodes } from './relay-resume'
 import { useSavedState } from './use-saved-state'
 
 /**
- * The relay over the board: a process whose nodes are the board's terminals. Run a goal from here or tell the head
- * terminal directly; either way the head splits it and each node's terminal gets its part.
+ * Keeps the relay running behind the board: watches the node terminals even when the relay card is off screen, and
+ * puts a relay card on the board whenever a relay exists without one (the panel itself lives in that card).
  */
 export function RelayBar({
   terminals,
   meta,
-  applyLink,
-  onHighlight
+  onAddCard
 }: {
   terminals: BoardTerminal[]
   meta: Map<string, BoardTerminalMeta>
-  applyLink: (link: BoardLink) => void
-  /** Lights up the board terminal of the node picked in the flow. */
-  onHighlight: (cardKey: string | null) => void
-}): React.JSX.Element | null {
+  onAddCard: () => void
+}): null {
   useRelayWatch(terminals, meta)
   const saved = useDuduAdeStore((s) => s.board.relay)
+  const hasCard = useDuduAdeStore((s) =>
+    Object.values(s.board.notes).some((n) => n.kind === 'relay')
+  )
   const relay = validRelay(saved)
   const outdated = !!saved && !relay
   useEffect(() => {
@@ -56,34 +56,17 @@ export function RelayBar({
       )
     }
   }, [outdated])
-  if (!relay) {
-    const start = terminals[0]
-    return start ? (
-      <button
-        type="button"
-        data-board-card
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={() => useDuduAdeStore.getState().setRelayFrom(start.key)}
-        className="absolute top-14 right-3 z-30 flex items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 py-1 text-xs text-muted-foreground shadow hover:text-foreground"
-        title="보드의 터미널을 노드로 묶어 프로세스를 만듭니다. 헤드 터미널이 일을 나눠 맡깁니다"
-      >
-        <Workflow className="size-3.5 text-primary" />
-        릴레이 시작
-      </button>
-    ) : null
-  }
-  return (
-    <RelayPanel
-      r={relay}
-      terminals={terminals}
-      meta={meta}
-      applyLink={applyLink}
-      onHighlight={onHighlight}
-    />
-  )
+  const live = !!relay
+  useEffect(() => {
+    if (live && !hasCard) {
+      onAddCard()
+    }
+  }, [live, hasCard, onAddCard])
+  return null
 }
 
-function RelayPanel({
+/** The relay panel shown inside the relay card: goal, node flow, the head's proposal and the run controls. */
+export function RelayPanel({
   r,
   terminals,
   meta,
@@ -96,13 +79,11 @@ function RelayPanel({
   applyLink: (link: BoardLink) => void
   onHighlight: (cardKey: string | null) => void
 }): React.JSX.Element {
-  const [open, setOpen] = useSavedState('relay.flowOpen', true)
   const [codeApp, setCodeApp] = useSavedState<CodeApp>('relay.codeApp', 'code')
   const [selected, setSelected] = useState<string | null>(null)
   const [goal, setGoal] = useState<string | null>(null)
   const [skip, setSkip] = useState<string[]>([])
   const close = useCallback(() => setSelected(null), [])
-  const [wide, setWide] = useSavedState('relay.wide', false)
   const views = useRelayViews(r, terminals, meta)
   const pickedCard = selected ? r.nodes.find((n) => n.id === selected)?.cardKey : undefined
   useEffect(() => {
@@ -126,38 +107,8 @@ function RelayPanel({
       setGoal(null)
     }
   }
-  if (!open) {
-    // Folded: one pill at the top right, so the board stays clear.
-    return (
-      <button
-        type="button"
-        data-board-card
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={() => setOpen(true)}
-        className="absolute top-14 right-3 z-30 flex items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 py-1 text-xs shadow hover:bg-muted"
-        title={note}
-      >
-        <Workflow className="size-3.5 text-primary" />
-        릴레이
-        <span className="text-muted-foreground">
-          {proposal
-            ? '확인 대기'
-            : running.length > 0
-              ? `${running.length}개 진행 중`
-              : r.done
-                ? '완료'
-                : '대기'}
-        </span>
-      </button>
-    )
-  }
   return (
-    <div
-      data-board-card
-      onPointerDown={(event) => event.stopPropagation()}
-      style={{ width: wide ? 'min(780px, 70%)' : 'min(460px, 46%)' }}
-      className="absolute top-14 right-3 bottom-3 z-30 flex flex-col gap-1.5 overflow-hidden rounded-xl border border-border bg-background/95 px-3 py-2 shadow-lg backdrop-blur"
-    >
+    <div className="flex h-full flex-col gap-1.5 overflow-hidden px-3 py-2">
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <span className="font-semibold text-primary">릴레이</span>
         <span className="truncate text-muted-foreground" title={r.goal}>
@@ -208,22 +159,6 @@ function RelayPanel({
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          onClick={() => setWide(!wide)}
-          title={wide ? '패널 좁게' : '패널 넓게'}
-          className="rounded p-0.5 text-muted-foreground hover:bg-muted"
-        >
-          {wide ? <Minimize2 className="size-3" /> : <Maximize2 className="size-3" />}
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          className="flex items-center gap-0.5 rounded px-1 text-2xs text-muted-foreground hover:bg-muted"
-        >
-          <ChevronRight className="size-3" />
-          접기
-        </button>
         <button
           type="button"
           onClick={stopRelay}

@@ -34,7 +34,16 @@ export function AddCardMenu({
     } else if (action.type === 'team') {
       addTeamCards()
     } else if (action.type === 'relay') {
-      afterMenuCloses(() => store.setRelayFrom(''))
+      // One relay per board, shown as a card; a new relay first opens the setup dialog.
+      const hasCard = Object.values(store.board.notes).some((note) => note.kind === 'relay')
+      if (!hasCard) {
+        onAddNote('relay')
+      }
+      if (!store.board.relay) {
+        afterMenuCloses(() => store.setRelayFrom(''))
+      } else if (hasCard) {
+        toast('이 보드에는 릴레이 카드가 이미 있습니다')
+      }
     } else if (store.board.relay) {
       pinTool(action.tool)
       toast('릴레이 흐름에 툴 노드를 넣었습니다. 담당 노드의 오른쪽 점을 끌어 이어 주세요')

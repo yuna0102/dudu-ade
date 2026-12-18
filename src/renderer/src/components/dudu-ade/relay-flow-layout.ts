@@ -2,15 +2,16 @@ import type { AgentActivity, OutsideTool } from '../../../../shared/dudu-ade-cod
 import type { BoardRelay, RelayNode } from './relay'
 import { columnsOf } from './relay-process'
 
-export const NODE_W = 184
-export const NODE_H = 78
+// Roomy nodes: role row, three detail lines and an output row inside the card, each with its own spacing.
+export const NODE_W = 236
+export const NODE_H = 160
 export const SUB_W = 140
 export const SUB_H = 30
 const GAP_X = 76
 const GAP_Y = 30
 const SUB_GAP = 8
-/** Room under a node for its output icons, which hang over its bottom edge. */
-const OUT_ROOM = 12
+/** Output icons now sit inside the node, so nothing hangs below it. */
+const OUT_ROOM = 0
 export const PAD = 18
 
 /** A sub-agent counts as working while it touched something within this window; then its node goes away. */

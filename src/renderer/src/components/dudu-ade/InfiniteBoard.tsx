@@ -51,6 +51,7 @@ import { HandoffDialog } from './HandoffDialog'
 import { BoardLiveContext } from './board-live'
 import { NewFeatureGuide } from './NewFeatureGuide'
 import { RelayBar } from './RelayBar'
+import { RelayCardContext } from './RelayCardBody'
 import { RelayDialog } from './RelayDialog'
 import { visibleBoardRect } from './board-terminal-focus'
 import { useBoardAssetDrop } from './use-board-asset-drop'
@@ -268,6 +269,14 @@ export function InfiniteBoard(): React.JSX.Element {
     useBoardTerminalFocus({ rectFor, screen, viewportStateRef, setPanViewport, setViewport })
   stopFocusAnimationRef.current = stopFocusAnimation
   const { applyLink } = useBoardLinkRules({ board, terminalsByKey, meta })
+  const relayDeps = useMemo(
+    () => ({ terminals, meta, applyLink, onHighlight: setHighlightKey }),
+    [terminals, meta, applyLink]
+  )
+  const addRelayCard = (): void => {
+    const center = screenCenterPoint()
+    addNote('relay', { x: center.x - 450, y: center.y - 320 })
+  }
   const autoLayout = useBoardAutoLayout({ board, liveKeys, collapsedKeys, terminalKeySet, assets })
   const layoutFiles = useBoardLayoutFiles({
     ...identity,
@@ -456,25 +465,27 @@ export function InfiniteBoard(): React.JSX.Element {
                 renamingId={tools.renamingAreaId}
                 onSelect={tools.setSelectedAreaId}
               />
-              <BoardCards
-                viewportRect={viewportRect}
-                liveKeys={liveKeys}
-                collapsedKeys={collapsedKeys}
-                terminalKeySet={terminalKeySet}
-                board={board}
-                terminalsByKey={terminalsByKey}
-                assets={assets}
-                assetsById={assetsById}
-                meta={meta}
-                terminalModels={terminalModels}
-                highlightKey={highlightKey}
-                zoom={viewport.zoom}
-                workspaceName={workspaceName}
-                onCommitCard={onCommitCard}
-                onStartLink={onStartLink}
-                focusedKey={focusedKey}
-                onActivate={activateCard}
-              />
+              <RelayCardContext.Provider value={relayDeps}>
+                <BoardCards
+                  viewportRect={viewportRect}
+                  liveKeys={liveKeys}
+                  collapsedKeys={collapsedKeys}
+                  terminalKeySet={terminalKeySet}
+                  board={board}
+                  terminalsByKey={terminalsByKey}
+                  assets={assets}
+                  assetsById={assetsById}
+                  meta={meta}
+                  terminalModels={terminalModels}
+                  highlightKey={highlightKey}
+                  zoom={viewport.zoom}
+                  workspaceName={workspaceName}
+                  onCommitCard={onCommitCard}
+                  onStartLink={onStartLink}
+                  focusedKey={focusedKey}
+                  onActivate={activateCard}
+                />
+              </RelayCardContext.Provider>
               <BoardLinksLayer
                 links={board.links}
                 names={board.names}
@@ -555,12 +566,7 @@ export function InfiniteBoard(): React.JSX.Element {
 
             <HandoffDialog terminals={terminals} />
             <RelayDialog terminals={terminals} />
-            <RelayBar
-              terminals={terminals}
-              meta={meta}
-              applyLink={applyLink}
-              onHighlight={setHighlightKey}
-            />
+            <RelayBar terminals={terminals} meta={meta} onAddCard={addRelayCard} />
             <NewFeatureGuide />
             {boardView === 'graph' ? (
               <BoardGraphLayer

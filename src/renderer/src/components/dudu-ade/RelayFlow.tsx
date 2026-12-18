@@ -23,6 +23,7 @@ import { relayRelations } from './relay-process'
 import { linkColor, linkDash } from './link-style'
 import { agoText, TOOL_LIVE_MS, TOOL_META, TOOL_ORDER } from './outside-tools'
 import { LiveDot, RelayNodeCard, type NodeCardView } from './RelayNodeCard'
+import { ModelChip } from './ModelChip'
 import { usePrState, useToolUses } from './use-outside-tools'
 
 type Drag = { id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
@@ -108,7 +109,12 @@ export function RelayFlow({
   const byId = new Map(nodes.map((n) => [n.id, { ...n, ...pos(n) }]))
   const local = (event: React.PointerEvent): { x: number; y: number } => {
     const rect = box.current?.getBoundingClientRect()
-    return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) }
+    // The relay card sits on the zoomed board, so screen pixels are scaled; divide back to flow pixels.
+    const scale = rect && box.current?.offsetWidth ? rect.width / box.current.offsetWidth : 1
+    return {
+      x: (event.clientX - (rect?.left ?? 0)) / scale,
+      y: (event.clientY - (rect?.top ?? 0)) / scale
+    }
   }
   const nodeAt = (x: number, y: number): FlowNode | undefined =>
     [...byId.values()].find((n) => x >= n.x && x <= n.x + NODE_W && y >= n.y && y <= n.y + NODE_H)
@@ -293,7 +299,8 @@ export function RelayFlow({
               onKeyDown={(event) => event.key === 'Enter' && onSelect(n.id)}
               style={{ left: n.x, top: n.y, width: NODE_W, height: NODE_H }}
               className={cn(
-                'absolute flex cursor-grab items-center gap-2 rounded-xl border-2 bg-background pr-7 pl-2 text-left shadow-sm select-none active:cursor-grabbing',
+                'absolute flex cursor-grab rounded-xl border-2 bg-background text-left shadow-sm select-none active:cursor-grabbing',
+                view ? 'flex-col px-3.5 py-3' : 'items-center gap-2.5 px-3.5',
                 n.tool ? TOOL_META[n.tool].tone : view?.tone,
                 n.node && !n.node.cardKey && 'border-dashed',
                 selected === n.id && 'ring-2 ring-primary'
@@ -306,6 +313,11 @@ export function RelayFlow({
                   onOutput={(output: NodeOutput) => void openOutput(output, codeApp)}
                   onMoreOutputs={() => onSelect(`outs:${n.id}`)}
                   onPort={(event) => setWire({ from: n.id, ...local(event) })}
+                  modelChip={
+                    view.terminal ? (
+                      <ModelChip terminal={view.terminal} model={view.agentModel} />
+                    ) : undefined
+                  }
                 />
               ) : (
                 ToolIcon && (
