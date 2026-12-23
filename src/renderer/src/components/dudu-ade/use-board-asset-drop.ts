@@ -1,4 +1,4 @@
-import { ASSET_DRAG_TYPE } from './AssetDock'
+import { ASSET_DRAG_TYPE } from './asset-source-filter'
 import {
   assetCardKey,
   hitTestFrames,

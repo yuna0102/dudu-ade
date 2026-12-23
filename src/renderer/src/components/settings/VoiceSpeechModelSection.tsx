@@ -85,6 +85,7 @@ export function VoiceSpeechModelSection({
               mState?.status === 'downloading' || mState?.status === 'extracting'
             const isActive = voiceSettings.sttModel === manifest.id
             const isCloud = manifest.provider === 'openai'
+            const builtIn = manifest.provider === 'apple'
             const deletePending = pendingDeleteModelIds.has(manifest.id)
             const sizeMb = manifest.sizeBytes ? Math.round(manifest.sizeBytes / 1_000_000) : null
 
@@ -148,7 +149,7 @@ export function VoiceSpeechModelSection({
                               'Extracting...'
                             )
                           : `${Math.round(mState.progress * 100)}%`
-                        : isCloud
+                        : isCloud || builtIn
                           ? null
                           : translate(
                               'auto.components.settings.VoicePane.91980ce124',
@@ -161,7 +162,7 @@ export function VoiceSpeechModelSection({
                     {speechModelDescription(manifest)}
                   </p>
                 </div>
-                {!isCloud && isReady ? (
+                {!isCloud && !builtIn && isReady ? (
                   <Button
                     type="button"
                     variant="ghost"

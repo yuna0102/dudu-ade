@@ -239,17 +239,17 @@ describe('notices on status chips', () => {
 
   it('goes back to the ordinary dot once the window is read', () => {
     const { rerender } = render(<AgentStatusChip status="done" unread />)
-    expect(screen.getByLabelText('검수 필요')).toBeTruthy()
+    expect(screen.getByLabelText('확인 필요')).toBeTruthy()
     rerender(<AgentStatusChip status="done" unread={false} />)
-    expect(screen.queryByLabelText('검수 필요')).toBeNull()
+    expect(screen.queryByLabelText('확인 필요')).toBeNull()
     expect(screen.getByTitle('대기')).toBeTruthy()
   })
 
   it('labels the two kinds apart and keeps working as it was', () => {
     const { rerender } = render(<AgentStatusChip status="permission" />)
-    expect(screen.getByLabelText('확인 필요').className).toContain('orange')
+    expect(screen.getByLabelText('결정 필요').className).toContain('orange')
     rerender(<AgentStatusChip status="done" unread compact />)
-    expect(screen.getByLabelText('검수 필요').className).toContain('6E48E5')
+    expect(screen.getByLabelText('확인 필요').className).toContain('6E48E5')
     rerender(<AgentStatusChip status="working" unread />)
     expect(screen.getByTitle('작업 중')).toBeTruthy()
   })

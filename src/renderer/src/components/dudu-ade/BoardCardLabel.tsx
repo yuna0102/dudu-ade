@@ -6,6 +6,7 @@ import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { renameStructuredChatTab } from '@/runtime/structured-chat-rename'
 import { useAppStore } from '@/store'
 import type { TerminalAgentModel } from '../../../../shared/dudu-ade-terminal-models'
+import { cardHostTarget } from './board-host'
 import { CARD_LABEL_HEIGHT } from './board-card-label'
 import type { BoardTerminal } from './board-terminal-listing'
 import { AgentStatusChip, ModelBadge } from './BoardAgentBadges'
@@ -22,7 +23,7 @@ function renameCard(terminal: BoardTerminal, title: string): void {
     }
     return
   }
-  void callRuntimeRpc({ kind: 'local' }, 'terminal.setPaneTitle', {
+  void callRuntimeRpc(cardHostTarget(terminal), 'terminal.setPaneTitle', {
     terminal: terminal.handle,
     title
   }).catch(() => undefined)

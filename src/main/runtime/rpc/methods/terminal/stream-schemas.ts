@@ -26,7 +26,11 @@ export const TerminalMultiplexSubscribeFrame = TerminalHandle.extend({
     })
     .optional(),
   // Name the client input sequence domain across stream replacement so replay deduplicates.
-  inputSessionId: z.string().min(1).max(128).optional()
+  inputSessionId: z.string().min(1).max(128).optional(),
+  // A view that never answers terminal queries (a board card), so the host keeps answering them.
+  passiveView: z.literal(true).optional(),
+  // History rows for the first image; a small card asks for less than a full pane.
+  scrollbackRows: z.number().int().min(0).optional()
 })
 
 export const TerminalMultiplexLegacyAckFrame = z

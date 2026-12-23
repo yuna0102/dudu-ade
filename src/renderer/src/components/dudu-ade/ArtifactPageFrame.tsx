@@ -64,7 +64,7 @@ export function ArtifactPageFrame({
       {linking ? <ArtifactLinkBar assetId={asset.id} /> : null}
       <FormAllowBar assetId={asset.id} info={formInfo} allow={allow} confirming={allowing} />
       {!artifactUrl && twin && !dismissed ? (
-        <div className="flex shrink-0 items-center gap-2 border-b border-border bg-[#F1EDFF] px-2 py-1 text-2xs dark:bg-[#6E48E5]/25">
+        <div className="flex shrink-0 items-center gap-2 border-b border-border bg-[#F1EDFF] px-2 py-1 text-2xs dark:bg-primary/15">
           <span className="min-w-0 flex-1 truncate">{`${DUDU_ADE_COPY.pairTwin}: ${twin.name}`}</span>
           <Button
             variant="secondary"

@@ -1,11 +1,12 @@
 import type { Terminal } from '@xterm/xterm'
 import { clampTerminalViewport } from '../../../../shared/terminal-viewport'
-import { terminalPreviewApiFor } from './terminal-preview-api'
 
 const FIT_REQUEST_DEBOUNCE_MS = 200
 /** Claim the dialog-sized PTY grid once per target size; unchanged requests must not fight a host or phone reclaiming geometry. */
 export function createPreviewGridClaim(args: {
   ptyId: string
+  /** The preview's own client: a claim made through another one would not reach its stream. */
+  previewApi: Pick<typeof window.api.terminalPreview, 'fit'>
   container: HTMLElement
   getTerminal: () => Terminal | null
 }): { schedule: () => void; dispose: () => void } {
@@ -46,9 +47,7 @@ export function createPreviewGridClaim(args: {
     }
     lastRequestedFit = fitKey
     // Successful claims trigger resync with the new grid; rejected claims keep the scaled fallback correct.
-    void terminalPreviewApiFor(args.ptyId)
-      .fit(args.ptyId, cols, rows)
-      .catch(() => undefined)
+    void args.previewApi.fit(args.ptyId, cols, rows).catch(() => undefined)
   }
 
   const schedule = (): void => {

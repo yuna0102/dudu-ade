@@ -162,6 +162,8 @@ vi.mock('@/runtime/remote-runtime-terminal-multiplexer', () => ({
         return {
           sendInput: multiplexerHarness.sendInput,
           claimViewport: vi.fn(() => true),
+          acknowledgesInput: () => true,
+          inputLedgerId: () => 'ledger-1',
           close: multiplexerHarness.close
         }
       }
@@ -170,7 +172,6 @@ vi.mock('@/runtime/remote-runtime-terminal-multiplexer', () => ({
 }))
 
 import { AgentTerminalPreview } from './AgentTerminalPreview'
-import { resetRemoteRuntimeTerminalPreviewSessionsForTests } from './remote-runtime-terminal-preview-api'
 
 describe('AgentTerminalPreview', () => {
   const input = vi.fn(async (_ptyId: string, _data: string) => true)
@@ -223,7 +224,6 @@ describe('AgentTerminalPreview', () => {
   afterEach(() => {
     cleanup()
     vi.useRealTimers()
-    resetRemoteRuntimeTerminalPreviewSessionsForTests()
     multiplexerHarness.environments.length = 0
     multiplexerHarness.subscriptions.length = 0
     vi.clearAllMocks()
@@ -804,7 +804,7 @@ describe('AgentTerminalPreview', () => {
       terminalHarness.userInputListener?.()
       terminal.onDataListener?.('y')
     })
-    expect(multiplexerHarness.sendInput).toHaveBeenCalledWith('y')
+    expect(multiplexerHarness.sendInput).toHaveBeenCalledWith('y', 1)
   })
 
   it('shows the unavailable message instead of a blank dialog when the bridge is missing', async () => {

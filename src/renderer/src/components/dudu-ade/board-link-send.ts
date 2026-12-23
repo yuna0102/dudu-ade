@@ -3,6 +3,7 @@ import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { structuredAgentSessionSendBody } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { attemptStructuredAgentSessionSend } from '../native-chat/structured-agent-session-send-attempt'
 import type { BoardAgentBucket } from './board-agent-labels'
+import { cardHostTarget } from './board-host'
 import type { BoardLink } from './board-layout-state'
 import { isLinkApplied } from './board-link-rule'
 import type { BoardTerminal } from './board-terminal-listing'
@@ -147,7 +148,7 @@ export async function sendToCard(
     return sent
   }
   const result = await callRuntimeRpc<{ send: { accepted: boolean } }>(
-    { kind: 'local' },
+    cardHostTarget(to),
     'terminal.send',
     {
       terminal: to.handle,

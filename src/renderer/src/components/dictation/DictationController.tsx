@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react'
+import { useDuduAdeStore } from '../dudu-ade/dudu-ade-store'
 import { useAppStore } from '@/store'
 import { useAudioCapture } from '@/hooks/use-audio-capture'
 import { toast } from 'sonner'
@@ -181,7 +182,13 @@ export function DictationController() {
         return
       }
 
-      await window.api.speech.startDictation(modelId, undefined, sessionId)
+      // The names of the open windows are what is said most, and what is hardest to guess.
+      const names = useDuduAdeStore.getState().liveWindows.map((window) => window.name)
+      await window.api.speech.startDictation(
+        modelId,
+        modelId === 'apple-speech' && names.length > 0 ? names : undefined,
+        sessionId
+      )
       if (dictationRunRef.current !== runId) {
         discardBufferedAudio()
         insertionTargetRef.current = null

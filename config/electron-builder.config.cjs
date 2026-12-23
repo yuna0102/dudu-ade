@@ -95,13 +95,6 @@ const devChannelBuildVersion = isHourlyChannel
       ? process.env.ORCA_ADHOC_BUILD_VERSION
       : undefined
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc/daily from hourly subscribers too.
-const devChannelRepo = isHourlyChannel
-  ? 'orca-hourly'
-  : isDailyChannel
-    ? 'orca-daily'
-    : isAdhocChannel
-      ? 'orca-adhoc'
-      : null
 // Dudu ADE fork: own identity so it installs and runs beside the official Orca.
 const appId = 'com.dudu.ade'
 const duduAdeMetadata = { name: 'dudu-ade', productName: 'Dudu ADE' }
@@ -223,6 +216,8 @@ const macUsageDescriptions = {
   NSLocalNetworkUsageDescription:
     'Orca allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
   NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
+  NSSpeechRecognitionUsageDescription:
+    'Dudu ADE turns what you say into text with the dictation built into macOS.',
   NSRemindersUsageDescription:
     'Orca allows terminal-launched developer tools to access your reminders when you request it.',
   NSRemindersFullAccessUsageDescription:
@@ -512,6 +507,11 @@ module.exports = {
         'orca-process-footprint',
         context.packager
       )
+      await signMacStandaloneHelper(
+        join(resourcesDir, '..', 'MacOS', 'dudu-dictation'),
+        'dudu-dictation',
+        context.packager
+      )
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
     }
   },
@@ -632,6 +632,10 @@ module.exports = {
       {
         from: 'native/process-footprint-macos/.build/release/orca-process-footprint',
         to: 'MacOS/orca-process-footprint'
+      },
+      {
+        from: 'native/dudu-dictation/.build/release/dudu-dictation',
+        to: 'MacOS/dudu-dictation'
       }
     ],
     target: [

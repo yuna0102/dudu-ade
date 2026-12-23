@@ -40,7 +40,23 @@ export function migrateLinkFingerprints<T extends BoardLink>(
     } catch {
       return link
     }
-    if (!Array.isArray(saved) || saved.length !== 4) {
+    if (!Array.isArray(saved)) {
+      return link
+    }
+    // A window opened for a relay is linked before it has its name; the name it then gets changes nothing.
+    if (saved.length === 5 && (saved[0] === link.from || saved[1] === link.to)) {
+      const named = JSON.stringify([names[link.from], names[link.to], ...saved.slice(2)])
+      if (
+        named === link.appliedFingerprint ||
+        ![link.from, names[link.from]].includes(saved[0]) ||
+        ![link.to, names[link.to]].includes(saved[1])
+      ) {
+        return link
+      }
+      changed = true
+      return { ...link, appliedFingerprint: named }
+    }
+    if (saved.length !== 4) {
       return link
     }
     const same = saved[2] === (link.rule?.trim() ?? '') && saved[3] === (link.twoWay === true)

@@ -5,7 +5,9 @@ export type SpeechModelType =
   | 'senseVoice'
   | 'nemo-ctc'
   | 'openai'
-export type SpeechModelProvider = 'local' | 'openai'
+  | 'apple'
+/** 'apple': the engine built into macOS; nothing to download or delete. */
+export type SpeechModelProvider = 'local' | 'openai' | 'apple'
 
 export type ModelingUnit = 'bpe' | 'cjkchar' | 'cjkchar+bpe'
 

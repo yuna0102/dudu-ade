@@ -9,8 +9,12 @@ export type DecisionItem = {
   key: string
   /** Card to jump to. */
   cardKey: string
+  /** A window's own ask: choices or permission, or a question it ended on. */
+  kind?: 'choice' | 'question'
   level: 'high' | 'medium' | 'low'
   reason: string
+  /** The window's own words: its question, or its last message. */
+  detail?: string
 }
 
 const RANK = { high: 0, medium: 1, low: 2 }
@@ -32,24 +36,38 @@ export function decisionItems(
     const info = meta.get(terminal.key)
     if (info?.status === 'permission') {
       items.push({
-        key: `${terminal.key}:permission`,
+        // By when it asked: having handled one must not hide the next.
+        key: `${terminal.key}:permission:${info.since ?? ''}`,
         cardKey: terminal.key,
+        kind: 'choice',
         level: 'high',
-        reason: '허락이나 선택을 기다립니다'
+        reason: '허락이나 선택을 기다립니다',
+        detail: info.note
+      })
+    } else if (info?.asks && info.status !== 'working' && info.status !== 'monitoring') {
+      items.push({
+        key: `${terminal.key}:asks:${info.since ?? ''}`,
+        cardKey: terminal.key,
+        kind: 'question',
+        level: 'high',
+        reason: '답을 기다립니다',
+        detail: info.note
       })
     } else if (info?.status === 'failed' || info?.status === 'interrupted') {
       items.push({
-        key: `${terminal.key}:stopped`,
+        key: `${terminal.key}:stopped:${info.since ?? ''}`,
         cardKey: terminal.key,
         level: 'medium',
-        reason: info.status === 'failed' ? '오류로 멈췄습니다' : '중간에 멈췄습니다'
+        reason: info.status === 'failed' ? '오류로 멈췄습니다' : '중간에 멈췄습니다',
+        detail: info.note
       })
     } else if (info?.unread && info.status !== 'working') {
       items.push({
-        key: `${terminal.key}:unread`,
+        key: `${terminal.key}:unread:${info.since ?? ''}`,
         cardKey: terminal.key,
         level: 'low',
-        reason: '끝났습니다. 결과를 확인해 주세요'
+        reason: '끝났습니다. 결과를 확인해 주세요',
+        detail: info.note
       })
     }
   }

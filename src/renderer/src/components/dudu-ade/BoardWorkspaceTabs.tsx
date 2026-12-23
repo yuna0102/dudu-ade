@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
 import { Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { BoardHostPicker } from './BoardHostPicker'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore } from './dudu-ade-store'
 import { NewBoardDialog } from './NewBoardDialog'
@@ -12,10 +13,16 @@ export function BoardWorkspaceTabs(): React.JSX.Element {
   const switchBoard = useDuduAdeStore((s) => s.switchBoard)
   const renameBoard = useDuduAdeStore((s) => s.renameBoard)
   const deleteBoard = useDuduAdeStore((s) => s.deleteBoard)
+  const addBoard = useDuduAdeStore((s) => s.addBoard)
+  const remote = useDuduAdeStore((s) => s.boardHostId !== null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [newOpen, setNewOpen] = useState(false)
   return (
-    <div className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border bg-card px-2">
+    <div
+      data-guide="board-tabs"
+      className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border bg-card px-2"
+    >
+      <BoardHostPicker />
       {workspaces.boards.map((board) => {
         const active = board.id === workspaces.activeId
         return (
@@ -77,7 +84,8 @@ export function BoardWorkspaceTabs(): React.JSX.Element {
       })}
       <button
         type="button"
-        onClick={() => setNewOpen(true)}
+        // Templates open windows on this Mac, so a paired Mac's new board starts empty.
+        onClick={() => (remote ? addBoard(DUDU_ADE_COPY.newBoard) : setNewOpen(true))}
         className="flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
         title={DUDU_ADE_COPY.newBoardHint}
       >

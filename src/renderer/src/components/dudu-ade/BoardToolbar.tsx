@@ -138,7 +138,8 @@ export function BoardToolbar({
   return (
     <div
       data-board-ui
-      className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-lg border border-border bg-card/95 p-1 shadow-xs"
+      data-guide="toolbar"
+      className="absolute top-3 right-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center overflow-x-auto scrollbar-none gap-1 rounded-lg border border-border bg-card/95 p-1 shadow-xs"
       onPointerDown={(event) => event.stopPropagation()}
     >
       <BoardViewToggle />
@@ -201,7 +202,7 @@ export function BoardToolbar({
       ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="xs">
+          <Button variant="ghost" size="xs" data-guide="board-add">
             <Plus />
             {DUDU_ADE_COPY.add}
           </Button>

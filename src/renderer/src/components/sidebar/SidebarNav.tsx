@@ -11,7 +11,9 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SetupGuideSidebarEntry } from './SetupGuideSidebarEntry'
 import { SidebarTaskNavButton } from './SidebarTaskNavButton'
-import { DuduAdeSidebarEntries } from '../dudu-ade/DuduAdeSidebarEntries'
+import { useDuduAdeStore } from '../dudu-ade/dudu-ade-store'
+import { DuduAdeSidebarEntry } from '../dudu-ade/DuduAdeSidebarEntries'
+import { SurfaceSwitch } from '../dudu-ade/SurfaceSwitch'
 import { DuduAdeAgentsNav } from '../dudu-ade/DuduAdeAgentsNav'
 import { HideSidebarMenu } from './sidebar-nav-controls'
 import { translate } from '@/i18n/i18n'
@@ -61,6 +63,7 @@ const SidebarNav = React.memo(function SidebarNav() {
   const openModal = useAppStore((s) => s.openModal)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const activeView = useAppStore((s) => s.activeView)
+  const ownScreen = useDuduAdeStore((s) => s.panel === 'assets' || s.panel === 'voice')
   const showAgentDashboardButton = useAppStore((s) => shouldShowAgentDashboardButton(s.settings))
   const showAutomationsButton = useAppStore((s) => shouldShowAutomationsButton(s.settings))
   const showMobileButton = useAppStore((s) => shouldShowMobileButton(s.settings))
@@ -84,11 +87,19 @@ const SidebarNav = React.memo(function SidebarNav() {
     void updateSettings({ showSkillsButton: false })
   }, [updateSettings])
 
+  if (ownScreen) {
+    return (
+      <div className="flex flex-col gap-0.5 px-2 pt-2 pb-1">
+        <SurfaceSwitch />
+      </div>
+    )
+  }
   return (
     <div
       className="flex flex-col gap-0.5 px-2 pt-2 pb-1"
       data-contextual-tour-target="sidebar-navigation"
     >
+      <SurfaceSwitch />
       <button
         type="button"
         onClick={() => openModal('worktree-palette')}
@@ -121,7 +132,7 @@ const SidebarNav = React.memo(function SidebarNav() {
       <DuduAdeAgentsNav />
       <SetupGuideSidebarEntry />
       <SidebarTaskNavButton />
-      <DuduAdeSidebarEntries />
+      <DuduAdeSidebarEntry id="board" />
       {showArtifactsButton ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>

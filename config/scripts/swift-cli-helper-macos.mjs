@@ -6,7 +6,7 @@ import path from 'node:path'
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 
 /** Builds a single-file Swift CLI helper from native/<nativeDir>/main.swift (universal unless --single-arch). */
-export function buildSwiftCliHelper({ nativeDir, executable, argv }) {
+export function buildSwiftCliHelper({ nativeDir, executable, argv, minMacOs = '11.0' }) {
   if (process.platform !== 'darwin') {
     return
   }
@@ -27,7 +27,7 @@ export function buildSwiftCliHelper({ nativeDir, executable, argv }) {
           '-O',
           sourcePath,
           '-target',
-          triple.replace('-apple-macosx', '-apple-macosx11.0'),
+          triple.replace('-apple-macosx', `-apple-macosx${minMacOs}`),
           '-o',
           output
         ],

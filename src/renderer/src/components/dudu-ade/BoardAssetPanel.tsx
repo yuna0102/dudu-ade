@@ -11,7 +11,7 @@ import {
 import { memo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
-import { ASSET_DRAG_TYPE } from './AssetDock'
+import { ASSET_DRAG_TYPE } from './asset-source-filter'
 import { AssetRow } from './BoardAssetRow'
 import { manualAssetPath } from './asset-meta'
 import {

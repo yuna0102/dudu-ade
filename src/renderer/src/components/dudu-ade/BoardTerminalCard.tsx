@@ -1,9 +1,10 @@
-import { memo, useRef } from 'react'
+import { memo, useRef, useState } from 'react'
 import {
   Forward,
   MessageSquare,
   SquareArrowOutUpRight,
   SquareTerminal,
+  Maximize2,
   Minimize2
 } from 'lucide-react'
 import { AgentTerminalPreview } from '@/components/dashboard-popout/AgentTerminalPreview'
@@ -27,6 +28,8 @@ import { BoardSurfaceToggle } from './BoardSurfaceToggle'
 import { AgentControls } from './AgentControls'
 import { BoardActivityBand } from './BoardActivityBand'
 import { paneKeyOf } from './board-agent-labels'
+import { renameRemoteTerminal, revealRemoteTerminal } from './remote-board-actions'
+import { REMOTE_CARD_HISTORY_ROWS, useRemoteCardStreams } from './use-remote-card-view'
 import { useBoardCardInputFocus, useUnscaledTerminalMouse } from './use-unscaled-terminal-mouse'
 import { useAppStore } from '@/store'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal-scrollback-policy'
@@ -116,7 +119,7 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
   focused: boolean
   onActivate: (key: string) => void
   displayTitle: string
-  /** Near enough to read: a chat off screen or too small keeps its view but stops its heavier updates. */
+  /** Near enough to read: off screen a chat stops its heavier updates and a paired Mac's terminal its stream. */
   onScreen: boolean
 }): React.JSX.Element {
   const removeCard = useDuduAdeStore((s) => s.removeCard)
@@ -134,7 +137,9 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
       }
       return { names }
     })
-    if (!terminal.chat) {
+    if (terminal.hostId) {
+      renameRemoteTerminal(terminal, next)
+    } else if (!terminal.chat) {
       useAppStore.getState().setTabCustomTitle(terminal.tabId, next ?? null)
     }
   }
@@ -144,12 +149,23 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
   useBoardCardInputFocus(bodyRef, focused)
   const pressAt = useRef<{ x: number; y: number } | null>(null)
   const fontSize = useAppStore((s) => s.settings?.terminalFontSize)
-  const fitPty = geometry.fitPty === true
+  const remote = terminal.hostId !== undefined
+  // A paired Mac's window is resized only on request and never remembered: waking this Mac must not shrink it there.
+  const [fitHere, setFitHere] = useState(false)
+  const [remoteView, setRemoteView] = useState(0)
+  const fitPty = remote ? fitHere : geometry.fitPty === true
+  const streams = useRemoteCardStreams(remote, onScreen, focused)
   // History a card replays and keeps follows the same setting as real panes; main caps it again.
   const scrollbackRows = useAppStore((s) =>
     normalizeDesktopTerminalScrollbackRows(s.settings?.terminalScrollbackRows)
   )
   const reveal = (): void => {
+    if (terminal.hostId) {
+      if (revealRemoteTerminal(terminal, terminal.hostId)) {
+        closePanel()
+      }
+      return
+    }
     closePanel()
     revealDashboardAgent({
       repoId: '',
@@ -175,7 +191,11 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
         />
       }
       onCommit={(next, change) =>
-        onCommitCard(terminal.key, change === 'resize' ? { ...next, fitPty: true } : next, change)
+        onCommitCard(
+          terminal.key,
+          change === 'resize' && !remote ? { ...next, fitPty: true } : next,
+          change
+        )
       }
       onRemove={() => removeCard(terminal.key)}
       onStartLink={onStartLink ? (event) => onStartLink(terminal.key, event) : undefined}
@@ -198,26 +218,45 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
       }
       actions={
         <>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="다른 AI 에게 넘기기"
-            title="다른 AI 에게 넘기기"
-            onClick={() => useDuduAdeStore.getState().setHandoffFrom(terminal.key)}
-          >
-            <Forward />
-          </Button>
+          {remote ? null : (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="다른 AI 에게 넘기기"
+              title="다른 AI 에게 넘기기"
+              onClick={() => useDuduAdeStore.getState().setHandoffFrom(terminal.key)}
+            >
+              <Forward />
+            </Button>
+          )}
           <AgentControls terminal={terminal} model={model} />
-          <BoardSurfaceToggle terminal={terminal} />
+          {remote ? null : <BoardSurfaceToggle terminal={terminal} />}
           {fitPty ? (
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={DUDU_ADE_COPY.restorePreview}
-              title={DUDU_ADE_COPY.restorePreview}
-              onClick={() => setCards({ [terminal.key]: { ...geometry, fitPty: false } })}
+              aria-label={remote ? DUDU_ADE_COPY.fitHostMac : DUDU_ADE_COPY.restorePreview}
+              title={remote ? DUDU_ADE_COPY.fitHostMac : DUDU_ADE_COPY.restorePreview}
+              onClick={() => {
+                if (remote) {
+                  setFitHere(false)
+                  setRemoteView((view) => view + 1)
+                } else {
+                  setCards({ [terminal.key]: { ...geometry, fitPty: false } })
+                }
+              }}
             >
               <Minimize2 />
+            </Button>
+          ) : remote ? (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={DUDU_ADE_COPY.fitThisMac}
+              title={DUDU_ADE_COPY.fitThisMac}
+              onClick={() => setFitHere(true)}
+            >
+              <Maximize2 />
             </Button>
           ) : null}
           <Button
@@ -233,7 +272,7 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
       }
     >
       <div className="flex h-full flex-col">
-        <BoardActivityBand paneKey={paneKeyOf(terminal)} />
+        {remote ? null : <BoardActivityBand paneKey={paneKeyOf(terminal)} />}
         {/* Always mounted, so the mouse fix attaches even when the pane connects later. */}
         <div ref={bodyRef} className="relative min-h-0 flex-1">
           {terminal.chat ? (
@@ -245,15 +284,22 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
               onScreen={onScreen}
               wide={geometry.w >= CHAT_RAIL_MIN_WIDTH}
             />
+          ) : live && !streams ? (
+            <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+              {DUDU_ADE_COPY.remotePaused}
+            </div>
           ) : live && terminal.ptyId ? (
             // Scaled until the user resizes the card; then the PTY follows the card on release.
             // Remounting on a switch back drops the size claim, which hands the PTY back to the real pane.
             <AgentTerminalPreview
-              key={fitPty ? 'fit' : 'scaled'}
+              key={remote ? remoteView : fitPty ? 'fit' : 'scaled'}
+              onLinkLost={remote ? () => setFitHere(false) : undefined}
               ptyId={terminal.ptyId}
               className="h-full"
               claimPtyGrid={fitPty}
-              replayRows={scrollbackRows}
+              replayRows={
+                remote ? Math.min(scrollbackRows, REMOTE_CARD_HISTORY_ROWS) : scrollbackRows
+              }
               scrollbackBufferRows={scrollbackRows}
               gridClaimToken={fitPty ? `${geometry.w}x${geometry.h}@${fontSize}` : undefined}
               focusOnConnect={false}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { ASSET_DRAG_TYPE } from './AssetDock'
+import { ASSET_DRAG_TYPE } from './asset-source-filter'
 import { AssetMenu } from './AssetMenu'
 import { AssetName, useAssetLabel } from './AssetName'
 import { KIND_ICONS, useAssetPreview } from './AssetPreview'
@@ -94,7 +94,7 @@ export function AssetRow({
         draggable
         className={cn(
           'flex cursor-pointer items-center gap-1.5 rounded px-1 py-1 hover:bg-muted/60',
-          selected && 'bg-[#F1EDFF] dark:bg-[#6E48E5]/25',
+          selected && 'bg-[#F1EDFF] dark:bg-primary/15',
           iconOnly && 'justify-center'
         )}
         title={asset.missing ? `${DUDU_ADE_COPY.assetMissing}: ${asset.location}` : asset.location}

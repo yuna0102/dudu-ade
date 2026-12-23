@@ -27,6 +27,7 @@ export const KIND_ICONS: Record<CollectedAssetKind, typeof FileText> = {
   html: Globe,
   markdown: FileText,
   video: Film,
+  document: FileType2,
   'artifact-link': Link2
 }
 
@@ -42,6 +43,8 @@ export function assetKindLabel(kind: CollectedAssetKind): string {
       return DUDU_ADE_COPY.kindMarkdown
     case 'video':
       return DUDU_ADE_COPY.kindVideo
+    case 'document':
+      return '문서'
     case 'artifact-link':
       return DUDU_ADE_COPY.kindLink
   }

@@ -1,5 +1,6 @@
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/background-terminal-worktree-mount'
 import { useAppStore } from '@/store'
 import type { SlotAgent } from './board-templates'
 
@@ -58,6 +59,8 @@ export function launchAgentWindow(args: {
   })
   const tabId = result?.surface.kind === 'local-terminal' ? result.surface.tabId : null
   if (tabId) {
+    // A workspace not opened since the app started has no terminals running yet.
+    requestBackgroundTerminalWorktreeMount({ worktreeId: args.worktreeId, tabIds: [tabId] })
     useAppStore.getState().setTabCustomTitle(tabId, args.name)
   }
   return tabId

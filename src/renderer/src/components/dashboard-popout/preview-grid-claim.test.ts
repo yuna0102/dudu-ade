@@ -16,7 +16,6 @@ describe('createPreviewGridClaim', () => {
   it('coalesces a continuous resize burst into one settled fit request', async () => {
     vi.useFakeTimers()
     const fit = vi.fn(async (_ptyId: string, cols: number, rows: number) => ({ cols, rows }))
-    Object.assign(window, { api: { terminalPreview: { fit } } })
     const box = document.createElement('div')
     const container = document.createElement('div')
     const screen = document.createElement('div')
@@ -29,6 +28,7 @@ describe('createPreviewGridClaim', () => {
     dimension(screen, 'offsetHeight', 384)
     const claim = createPreviewGridClaim({
       ptyId: 'pty-1',
+      previewApi: { fit },
       container,
       getTerminal: () => ({ cols: 80, rows: 24 }) as never
     })

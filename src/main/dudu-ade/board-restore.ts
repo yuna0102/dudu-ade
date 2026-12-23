@@ -37,6 +37,9 @@ export function registerBoardRestoreHandler(): void {
   ipcMain.handle('duduAde:readBoardRestore', () =>
     app.isPackaged ? readRestoreSeedText(BOARD_RESTORE_FILE) : null
   )
+  ipcMain.handle('duduAde:readBoardSetup', () =>
+    readRestoreSeedText(join(app.getPath('userData'), 'board-setup.json'))
+  )
   ipcMain.handle('duduAde:readBoardLayout', () => readLayoutText(boardLayoutFolder()))
   ipcMain.handle('duduAde:writeBoardLayout', (_event, text: unknown) =>
     saveLayoutText(boardLayoutFolder(), text, new Date()).catch(() => false)

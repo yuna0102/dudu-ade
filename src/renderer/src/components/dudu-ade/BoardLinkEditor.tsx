@@ -65,7 +65,7 @@ export function BoardLinkEditor({
             <button
               key={name}
               type="button"
-              className="rounded-full bg-[#F1EDFF] px-2 py-0.5 text-2xs text-[#6E48E5] dark:bg-[#6E48E5]/25 dark:text-foreground"
+              className="rounded-full bg-[#F1EDFF] px-2 py-0.5 text-2xs text-[#6E48E5] dark:bg-primary/15 dark:text-foreground"
               onClick={() => onUpdate({ label: link.label ?? name, rule })}
             >
               {name}

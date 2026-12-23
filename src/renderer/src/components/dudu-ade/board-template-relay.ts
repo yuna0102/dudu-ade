@@ -111,6 +111,7 @@ export const TEMPLATE_RELAY: Partial<Record<BoardKind, RelaySpec>> = {
   }
 }
 
+export const RELAY_AREA = '릴레이 터미널'
 const SLOT_W = 660
 const SLOT_H = 420
 
@@ -142,7 +143,7 @@ export function withRelaySlots(kind: BoardKind, base: TemplatePlan): TemplatePla
     ...base,
     areas: [
       ...base.areas,
-      { name: '릴레이 터미널', x, y: 0, w: SLOT_W * 2 + 60, h: 60 + rows * (SLOT_H + 20) }
+      { name: RELAY_AREA, x, y: 0, w: SLOT_W * 2 + 60, h: 60 + rows * (SLOT_H + 20) }
     ],
     slots: [...(base.slots ?? []), ...slots].map(keyed)
   }
@@ -156,7 +157,7 @@ const MEMBER: Record<SlotAgent, string> = {
 }
 
 /** One filled window place: a board terminal already there, a window being opened, or nothing. */
-export type FilledSlot = { key?: string; tabId?: string; model?: string }
+export type FilledSlot = { key?: string; tabId?: string; model?: string; agent?: SlotAgent }
 
 /**
  * The board's default relay from its filled window places. The workspace path is set once the head terminal shows
@@ -173,18 +174,21 @@ export function templateRelay(
   if (!spec || !slots.some((slot) => keyOf(slot) === '헤드')) {
     return undefined
   }
-  const nodes = slots.map((slot, index) => ({
-    id: `n${index}${newBoardId()
-      .replace(/[^A-Za-z0-9]/g, '')
-      .slice(0, 4)}`,
-    role: slot.role,
-    scope: slot.scope ?? spec.scope[keyOf(slot)],
-    cardKey: filled[index]?.key,
-    pendingTab: filled[index]?.tabId,
-    member:
-      slot.agent === 'claude' && filled[index]?.model ? filled[index]!.model! : MEMBER[slot.agent],
-    conductor: keyOf(slot) === '헤드' || undefined
-  }))
+  const nodes = slots.map((slot, index) => {
+    // The window that was really opened decides, not the template's suggestion.
+    const agent = filled[index]?.agent ?? slot.agent
+    return {
+      id: `n${index}${newBoardId()
+        .replace(/[^A-Za-z0-9]/g, '')
+        .slice(0, 4)}`,
+      role: slot.role,
+      scope: slot.scope ?? spec.scope[keyOf(slot)],
+      cardKey: filled[index]?.key,
+      pendingTab: filled[index]?.tabId,
+      member: agent === 'claude' && filled[index]?.model ? filled[index]!.model! : MEMBER[agent],
+      conductor: keyOf(slot) === '헤드' || undefined
+    }
+  })
   const idOf = (key: string): string | undefined =>
     nodes[slots.findIndex((s) => keyOf(s) === key)]?.id
   return {

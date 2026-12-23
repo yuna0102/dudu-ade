@@ -41,12 +41,15 @@ export function useAiVaultSessionLaunchActions({
   activeWorktree,
   activeWorktreeId,
   targetState,
-  agentCmdOverrides
+  agentCmdOverrides,
+  agentArgs
 }: {
   activeWorktree: Worktree | null
   activeWorktreeId: string | null
   targetState: AiVaultSessionResumeTargetState
   agentCmdOverrides?: Partial<Record<AiVaultAgent, string | null>>
+  /** Resumes with these arguments instead of the ones from Settings. */
+  agentArgs?: string
 }) {
   const [continuationRequest, setContinuationRequest] =
     useState<AgentSessionContinuationRequest | null>(null)
@@ -68,9 +71,10 @@ export function useAiVaultSessionLaunchActions({
         state: useAppStore.getState(),
         worktreeId: worktreeId ?? activeWorktreeId ?? activeWorktree?.id ?? null,
         session,
-        commandOverride: agentCmdOverrides?.[session.agent]
+        commandOverride: agentCmdOverrides?.[session.agent],
+        ...(agentArgs === undefined ? {} : { agentArgs })
       }),
-    [activeWorktree?.id, activeWorktreeId, agentCmdOverrides]
+    [activeWorktree?.id, activeWorktreeId, agentCmdOverrides, agentArgs]
   )
 
   const copyResumeCommand = useCallback(

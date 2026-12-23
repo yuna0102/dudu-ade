@@ -23,6 +23,8 @@ import { useAppChromeLayout } from './use-app-chrome-layout'
 import { useFloatingWorkspacePanel } from './use-floating-workspace-panel'
 
 const host = vi.hoisted(() => ({ createSupport: vi.fn() }))
+// The board overlay polls the host; this test is about the workspace under it.
+vi.mock('../components/dudu-ade/DuduAdeOverlay', () => ({ DuduAdeOverlay: () => null }))
 vi.mock('@/runtime/structured-agent-session-client', () => ({
   callStructuredAgentSession: vi.fn((_target: unknown, method: string) =>
     method === 'agentSession.createSupport' ? host.createSupport() : new Promise(() => undefined)

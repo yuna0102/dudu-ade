@@ -39,7 +39,13 @@ export function worktreeChoices(
           worktree.path.split('/').pop() ||
           ''
         ).replace(/^refs\/heads\//, '')
-        return { id: worktree.id, path: worktree.path, repo, branch, label: `${repo} / ${branch}` }
+        return {
+          id: worktree.id,
+          path: worktree.path,
+          repo,
+          branch,
+          label: branch === repo ? repo : `${repo} / ${branch}`
+        }
       })
   )
   // Two checkouts of one branch in a repo are told apart by their folder.

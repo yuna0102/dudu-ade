@@ -39,12 +39,17 @@ export function useBoardSlotFill(args: {
   terminals: BoardTerminal[]
   identities: CardIdentity[]
   refresh: () => void
+  /** False on a paired Mac's board, whose windows this Mac cannot open or fill. */
+  enabled: boolean
 }): void {
-  const { terminals, identities, refresh } = args
+  const { terminals, identities, refresh, enabled } = args
   const terminalModels = useDuduAdeStore((state) => state.terminalModels)
   const boards = useDuduAdeStore((state) => state.workspaces.boards)
   const activeId = useDuduAdeStore((state) => state.workspaces.activeId)
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     // Role names the boards recorded win over tab names, which every pane of a split tab shares.
     const recorded = Object.assign(
       {},
@@ -66,11 +71,11 @@ export function useBoardSlotFill(args: {
         }))
       )
     )
-  }, [identities, terminals, terminalModels, boards, activeId])
+  }, [enabled, identities, terminals, terminalModels, boards, activeId])
 
   const pending = useDuduAdeStore((state) => state.board.pendingSlots)
   useEffect(() => {
-    if (!pending || pending.length === 0) {
+    if (!enabled || !pending || pending.length === 0) {
       return
     }
     const store = useDuduAdeStore.getState()
@@ -95,5 +100,5 @@ export function useBoardSlotFill(args: {
     }
     const poll = setInterval(refresh, 700)
     return () => clearInterval(poll)
-  }, [pending, terminals, refresh])
+  }, [enabled, pending, terminals, refresh])
 }

@@ -1,3 +1,4 @@
+import { watchVoice } from '@/components/dictation/voice-spectrum'
 import { useRef, useCallback } from 'react'
 import { openMicrophoneCaptureStream } from '@/components/dictation/microphone-devices'
 import {
@@ -223,6 +224,7 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
         }
 
         source.connect(processor)
+        watchVoice(context, source)
         processor.connect(context.destination)
 
         processorRef.current = processor

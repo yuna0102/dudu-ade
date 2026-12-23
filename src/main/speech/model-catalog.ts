@@ -1,7 +1,24 @@
 import type { SpeechModelManifest } from '../../shared/speech-types'
+import { APPLE_SPEECH_MODEL_ID, appleDictationPath } from './apple-dictation'
 import { getSpeechModelDownloadMetadata } from './model-download-catalog'
 
 export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
+  ...(appleDictationPath()
+    ? [
+        {
+          id: APPLE_SPEECH_MODEL_ID,
+          label: 'macOS 받아쓰기',
+          description:
+            '맥에 들어 있는 받아쓰기입니다. 한국어와 영어를 함께 알아듣고, 소리가 이 맥 밖으로 나가지 않습니다.',
+          type: 'apple' as const,
+          provider: 'apple' as const,
+          language: 'ko-en',
+          sampleRate: 16000,
+          streaming: true,
+          recommended: true
+        }
+      ]
+    : []),
   {
     id: 'parakeet-tdt-0.6b-v3-int8',
     label: 'Parakeet TDT v3',

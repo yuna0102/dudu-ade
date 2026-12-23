@@ -1,7 +1,7 @@
 import { ipcMain, BrowserWindow, systemPreferences } from 'electron'
 import { abortWhenRendererGone } from './renderer-lifetime-abort'
-import { join } from 'node:path'
-import { writeFile, unlink } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { mkdir, writeFile, unlink } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { SPEECH_MODEL_CATALOG } from '../speech/model-catalog'
 import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
@@ -165,6 +165,7 @@ export function registerSpeechHandlers(store: Store): void {
           const content = `${hotwords.map((w) => `${w} :2.0`).join('\n')}\n`
           const hotwordsFilePath = getHotwordsFilePath(content)
           releaseHotwords = retainHotwordsFile(hotwordsFilePath)
+          await mkdir(dirname(hotwordsFilePath), { recursive: true })
           await writeFile(hotwordsFilePath, content, 'utf-8')
           resolvedHotwordsPath = hotwordsFilePath
         }

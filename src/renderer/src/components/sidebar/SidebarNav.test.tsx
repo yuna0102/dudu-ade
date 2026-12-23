@@ -393,7 +393,7 @@ describe('SidebarNav', () => {
     expect(mocks.updateSettings).toHaveBeenCalledWith({ showMobileButton: false })
   })
 
-  it('places the worktree palette search first, then the agents group above the nav rows', async () => {
+  it('places the surface switch first, then the worktree palette search and the agents group', async () => {
     const container = await renderSidebarNav()
     const nav = container.querySelector('[data-contextual-tour-target="sidebar-navigation"]')
     const searchButton = container.querySelector<HTMLButtonElement>(
@@ -401,9 +401,10 @@ describe('SidebarNav', () => {
     )
     const tasksButton = getButtonByText(container, 'Tasks')
 
-    // Search stays on top; the Dudu ADE 에이전트 group comes right after it (user request).
-    expect(nav?.firstElementChild).toBe(searchButton)
-    expect(nav?.children[1]?.textContent).toContain('에이전트')
+    // The Terminal / Brain / Voice switch leads, then search and the Dudu ADE 에이전트 group (user request).
+    expect(nav?.firstElementChild?.textContent).toBe('TerminalBrainVoice')
+    expect(nav?.children[1]).toBe(searchButton)
+    expect(nav?.children[2]?.textContent).toContain('에이전트')
     if (!searchButton) {
       throw new Error('worktree palette search button not rendered')
     }

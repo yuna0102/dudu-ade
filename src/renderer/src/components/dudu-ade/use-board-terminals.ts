@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import {
   resolveTerminalTabActivityStatus,
   terminalTabHasUnreadActivity,
   type TerminalTabActivityStatus
 } from '@/components/tab-bar/terminal-tab-activity-status'
-import { listLocalBoardTerminals, type BoardTerminal } from './board-terminal-listing'
+import type { BoardHostId } from './board-host'
+import { agentNote } from './agent-note'
+import { askOf } from './ask-of'
+import { listBoardTerminals, type BoardTerminal } from './board-terminal-listing'
 import { useDuduAdeStore } from './dudu-ade-store'
 import { normalizeAgentKind } from './antigravity-models'
 import type {
@@ -21,33 +24,53 @@ export function hasRecentAgentOutput(lastOutputAt: number | null, now = Date.now
   return lastOutputAt !== null && now - lastOutputAt < LIVE_OUTPUT_WINDOW_MS
 }
 
-/** Polls the local runtime while the board is open; structural changes only (output streams through each card). */
-export function useBoardTerminals(): {
+/** Polls the board's Mac while the board is open; structural changes only (output streams through each card). */
+export function useBoardTerminals(hostId: BoardHostId): {
   terminals: BoardTerminal[]
   loaded: boolean
+  /** A paired Mac did not answer the last poll; its cards stay as last seen. */
+  unreachable: boolean
   refresh: () => void
 } {
   const [terminals, setTerminals] = useState<BoardTerminal[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [unreachable, setUnreachable] = useState(false)
+  const lastOutput = useRef<ReadonlyMap<string, number | null> | null>(null)
+  const inFlight = useRef(false)
   const refresh = useCallback(() => {
-    void listLocalBoardTerminals()
+    if (hostId && inFlight.current) {
+      return
+    }
+    inFlight.current = true
+    void listBoardTerminals(hostId)
       .then((raw) => {
         const now = Date.now()
+        const before = lastOutput.current
         const next = raw.map((terminal) => ({
           ...terminal,
-          recentOutput: hasRecentAgentOutput(terminal.lastOutputAt, now)
+          // Two Macs' clocks differ, so a paired one is compared with its own previous answer.
+          recentOutput: hostId
+            ? before?.has(terminal.key) === true &&
+              before.get(terminal.key) !== terminal.lastOutputAt
+            : hasRecentAgentOutput(terminal.lastOutputAt, now)
         }))
+        lastOutput.current = new Map(raw.map((entry) => [entry.key, entry.lastOutputAt]))
         setTerminals((current) => (sameTerminals(current, next) ? current : next))
+        setUnreachable(false)
+        setLoaded(true)
       })
-      .catch(() => undefined)
-      .finally(() => setLoaded(true))
-  }, [])
+      // No answer from a paired Mac is a lost link, never an empty board: nothing may be tidied away on it.
+      .catch(() => (hostId ? setUnreachable(true) : setLoaded(true)))
+      .finally(() => {
+        inFlight.current = false
+      })
+  }, [hostId])
   useEffect(() => {
     refresh()
     const interval = setInterval(refresh, BOARD_REFRESH_MS)
     return () => clearInterval(interval)
   }, [refresh])
-  return { terminals, loaded, refresh }
+  return { terminals, loaded, unreachable, refresh }
 }
 
 function sameTerminals(a: BoardTerminal[], b: BoardTerminal[]): boolean {
@@ -60,7 +83,8 @@ function sameTerminals(a: BoardTerminal[], b: BoardTerminal[]): boolean {
         terminal.ptyId === other.ptyId &&
         terminal.title === other.title &&
         terminal.connected === other.connected &&
-        terminal.recentOutput === other.recentOutput
+        terminal.recentOutput === other.recentOutput &&
+        terminal.agentIdentity === other.agentIdentity
       )
     })
   )
@@ -74,6 +98,12 @@ export type BoardTerminalMeta = {
   tabFound: boolean
   /** The window finished (or rang) and was not looked at; read through the app's own unread markers. */
   unread?: boolean
+  /** What the window asks, does or finished with, in one line. */
+  note?: string
+  /** Its last words ask the user something. */
+  asks?: boolean
+  /** When it entered this status, on its own Mac's clock. */
+  since?: number
 }
 
 /** Tab status and name per terminal, read as one string so unrelated store updates do not repaint the board. */
@@ -100,12 +130,10 @@ export function useBoardTerminalMeta(
         })
         const paneKey = `${terminal.tabId}:${terminal.leafId}`
         const fg = s.paneForegroundAgentByPaneKey?.[paneKey]
+        const entry = s.agentStatusByPaneKey?.[paneKey]
         const agent = models[paneKey]?.agent ?? normalizeAgentKind(fg?.agent)
         const hooklessNonClaude =
-          agent !== null &&
-          agent !== 'claude' &&
-          !fg?.shellForeground &&
-          !s.agentStatusByPaneKey?.[paneKey]
+          agent !== null && agent !== 'claude' && !fg?.shellForeground && !entry
         if (
           hooklessNonClaude &&
           status !== 'working' &&
@@ -120,19 +148,22 @@ export function useBoardTerminalMeta(
           unreadTerminalTabs: s.unreadTerminalTabs,
           unreadAgentCompletionPanes: s.unreadAgentCompletionPanes
         })
-        return `${terminal.key}\u00011\u0001${status}\u0001${tab.customTitle ?? ''}\u0001${unread ? 1 : 0}`
+        return `${terminal.key}\u00011\u0001${status}\u0001${tab.customTitle ?? ''}\u0001${unread ? 1 : 0}\u0001${agentNote(entry, status)}\u0001${entry?.stateStartedAt ?? ''}\u0001${askOf(entry?.lastAssistantMessage) ? 1 : 0}`
       })
       .join('\u0002')
   )
   return useMemo(() => {
     const meta = new Map<string, BoardTerminalMeta>()
     for (const row of encoded ? encoded.split('\u0002') : []) {
-      const [key, found, status, tabName, unread] = row.split('\u0001')
+      const [key, found, status, tabName, unread, note, since, asks] = row.split('\u0001')
       meta.set(key, {
         status: (status || undefined) as TerminalTabActivityStatus | undefined,
         tabName: tabName || null,
         tabFound: found === '1',
-        unread: unread === '1'
+        unread: unread === '1',
+        ...(note ? { note } : {}),
+        ...(since ? { since: Number(since) } : {}),
+        ...(asks === '1' ? { asks: true } : {})
       })
     }
     return meta
@@ -141,7 +172,7 @@ export function useBoardTerminalMeta(
 
 const MODEL_POLL_MS = 5_000
 
-const FALLBACK_MODEL_NAME = {
+export const FALLBACK_MODEL_NAME = {
   claude: 'Claude',
   antigravity: 'Antigravity',
   codex: 'Codex',
@@ -226,11 +257,14 @@ const HANDOFF_POLL_MS = 1_000
 const HANDOFF_SHOW_MS = 4_000
 
 /** Terminal-to-terminal sends of the last few seconds, as card keys; the host keeps them in memory only. */
-export function useBoardHandoffFlows(terminals: BoardTerminal[]): { from: string; to: string }[] {
+export function useBoardHandoffFlows(
+  terminals: BoardTerminal[],
+  enabled: boolean
+): { from: string; to: string }[] {
   const [handoffs, setHandoffs] = useState<TerminalHandoff[]>([])
   useEffect(() => {
     const read = window.api.shell.duduAdeTerminalHandoffs
-    if (!read) {
+    if (!read || !enabled) {
       return
     }
     let last = ''
@@ -250,7 +284,7 @@ export function useBoardHandoffFlows(terminals: BoardTerminal[]): { from: string
     poll()
     const interval = setInterval(poll, HANDOFF_POLL_MS)
     return () => clearInterval(interval)
-  }, [])
+  }, [enabled])
   return useMemo(() => handoffFlows(handoffs, terminals), [handoffs, terminals])
 }
 

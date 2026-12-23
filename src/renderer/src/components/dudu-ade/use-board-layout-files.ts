@@ -45,6 +45,10 @@ export function useBoardLayoutFiles(args: {
       return null
     }
     const store = useDuduAdeStore.getState()
+    // A save still waiting runs as the user switches Macs, when the store already holds the other Mac's boards.
+    if (store.boardHostId !== null) {
+      return null
+    }
     const named = now.identities.filter((card) => card.name && card.key in store.board.cards)
     if (named.length === 0 && Object.keys(store.board.notes).length === 0) {
       return null

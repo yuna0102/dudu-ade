@@ -75,16 +75,18 @@ export function chatBoardStatus(
  * Structured chat sessions of this host as board cards, with status and model from the chat status feed.
  * shortcut: local host only, paired or remote hosts' chats are not listed; add their feeds if those get used.
  */
-export function useBoardChats(): {
+export function useBoardChats(enabled = true): {
   chats: BoardTerminal[]
   meta: Map<string, BoardTerminalMeta>
   models: Record<string, TerminalAgentModel>
   /** Chat card key to the CLI conversation id it continues, once the host reports it. */
   providerIds: Record<string, string>
 } {
-  const encoded = useAppStore((s) => JSON.stringify(chatTabRows(s.unifiedTabsByWorktree)))
+  const encoded = useAppStore((s) =>
+    enabled ? JSON.stringify(chatTabRows(s.unifiedTabsByWorktree)) : '[]'
+  )
   const feed = useMemo(() => getStructuredAgentSessionStatusFeed(LOCAL_TARGET), [])
-  useEffect(() => feed.activate(), [feed])
+  useEffect(() => (enabled ? feed.activate() : undefined), [enabled, feed])
   const snapshot = useSyncExternalStore(feed.subscribe, feed.getSnapshot, feed.getSnapshot)
   const rows = useMemo(() => JSON.parse(encoded) as ChatTabRow[], [encoded])
   const chats = useMemo(

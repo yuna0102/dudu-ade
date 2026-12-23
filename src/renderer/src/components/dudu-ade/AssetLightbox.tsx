@@ -5,7 +5,7 @@ import { AssetName } from './AssetName'
 import { AssetPreview, assetKindLabel } from './AssetPreview'
 import { BoardArtifactWebview } from './BoardArtifactWebview'
 import { copyAssetLocation, openCollectedAsset } from './asset-actions'
-import { assetSourceTerminalKey } from './AssetDock'
+import { assetSourceTerminalKey } from './asset-source-filter'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore } from './dudu-ade-store'
 
@@ -16,6 +16,7 @@ export function AssetLightbox(): React.JSX.Element | null {
   const setPreviewAsset = useDuduAdeStore((s) => s.setPreviewAsset)
   const addAssetCard = useDuduAdeStore((s) => s.addAssetCard)
   const focusCard = useDuduAdeStore((s) => s.focusCard)
+  const openPanel = useDuduAdeStore((s) => s.openPanel)
 
   useEffect(() => {
     if (!previewAssetId) {
@@ -58,7 +59,10 @@ export function AssetLightbox(): React.JSX.Element | null {
             type="button"
             className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground hover:text-foreground"
             title={DUDU_ADE_COPY.goToSource}
-            onClick={() => focusCard(assetSourceTerminalKey(asset))}
+            onClick={() => {
+              openPanel('board')
+              focusCard(assetSourceTerminalKey(asset))
+            }}
           >
             <SquareTerminal className="size-3 shrink-0" />
             <span className="truncate">{sourceLabel}</span>

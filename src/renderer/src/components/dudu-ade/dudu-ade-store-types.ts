@@ -1,3 +1,4 @@
+import type { BoardHostId } from './board-host'
 import type { BoardKind, TemplatePlan, TemplateWorktree } from './board-templates'
 import type { FormAllow } from './asset-meta'
 import type { TerminalAgentModel } from '../../../../shared/dudu-ade-terminal-models'
@@ -13,9 +14,9 @@ import type {
   BoardWorkspaces
 } from './board-layout-state'
 
-export type DuduAdePanel = 'board' | 'assets' | 'agents'
+export type DuduAdePanel = 'board' | 'assets' | 'voice' | 'agents'
 
-export type AgentsTab = 'dashboard' | 'instructions' | 'skills'
+export type AgentsTab = 'dashboard' | 'instructions' | 'skills' | 'connections'
 
 export type CollectedAssetSource = {
   terminalTitle: string | null
@@ -55,6 +56,9 @@ export type FocusRequest = { key: string; at: number }
 export type DuduAdeState = {
   panel: DuduAdePanel | null
   agentsTab: AgentsTab
+  /** Which Mac's terminals the board shows; each Mac keeps its own boards. */
+  boardHostId: BoardHostId
+  setBoardHost: (hostId: BoardHostId) => void
   workspaces: BoardWorkspaces
   board: BoardLayout
   assets: CollectedAsset[]

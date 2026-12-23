@@ -199,7 +199,7 @@ export async function serializeBudgetedMobileSnapshot(
   runtime: TerminalBufferSource,
   ptyId: string,
   snapshotByteBudget?: MobileSnapshotByteBudget,
-  /** Rows to try first; only a WSL-moved pane asks for more than the default. */
+  /** Rows to try first; a WSL-moved pane asks for more than the default, a board card for less. */
   firstRows = MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
 ): Promise<SerializedSnapshot> {
   if (isTerminalSnapshotForcedUnavailable()) {
@@ -207,13 +207,10 @@ export async function serializeBudgetedMobileSnapshot(
   }
   // Include history for desktop too; screen-only snapshots lost it on remount/reconnect (#20158).
   const candidates = [
-    ...(firstRows > MOBILE_SUBSCRIBE_SCROLLBACK_ROWS ? [firstRows, 2000] : []),
-    MOBILE_SUBSCRIBE_SCROLLBACK_ROWS,
-    500,
-    250,
-    100,
-    25,
-    0
+    firstRows,
+    ...[2000, MOBILE_SUBSCRIBE_SCROLLBACK_ROWS, 500, 250, 100, 25, 0].filter(
+      (rows) => rows < firstRows
+    )
   ]
   for (const rows of candidates) {
     const serialized = await runtime.serializeTerminalBuffer(ptyId, { scrollbackRows: rows })

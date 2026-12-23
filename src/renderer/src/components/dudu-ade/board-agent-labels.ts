@@ -31,13 +31,13 @@ export function boardAttention(
 }
 
 export const ATTENTION_LABELS: Record<BoardAttention, string> = {
-  respond: '확인 필요',
-  review: '검수 필요'
+  respond: '결정 필요',
+  review: '확인 필요'
 }
 
 export const BUCKET_LABELS: Record<BoardAgentBucket, string> = {
   working: '작업 중',
-  attention: '확인 필요',
+  attention: '결정 필요',
   waiting: '대기'
 }
 

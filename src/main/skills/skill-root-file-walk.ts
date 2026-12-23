@@ -17,6 +17,35 @@ function isWithinDepth(rootPath: string, childPath: string, maxDepth: number): b
   return rel.split(sep).length <= maxDepth
 }
 
+/** Claude Code parks replaced skills here; they are not installed. */
+const SKILL_TRASH_DIRECTORY_NAME = '.trash'
+const SYNCED_BUCKET_MARKER_PREFIX = '.bucket-'
+
+/** Claude Code keeps one synced bucket per signed-in account and only loads the current one, so older accounts' buckets would list every skill twice. */
+async function staleSyncedBucketNames(dirPath: string, entries: Dirent[]): Promise<Set<string>> {
+  const names = new Set(entries.map((entry) => entry.name))
+  const buckets = entries.filter(
+    (entry) => entry.isDirectory() && names.has(`${SYNCED_BUCKET_MARKER_PREFIX}${entry.name}`)
+  )
+  if (buckets.length < 2) {
+    return new Set()
+  }
+  const synced = await Promise.all(
+    buckets.map(async ({ name }) => ({
+      name,
+      at: await stat(join(dirPath, name, '.last-complete-round')).then(
+        (marker) => marker.mtimeMs,
+        () => 0
+      )
+    }))
+  )
+  const newest = synced.reduce((best, bucket) => (bucket.at > best.at ? bucket : best))
+  // Without any completed sync there is no evidence of which account is current.
+  return newest.at === 0
+    ? new Set()
+    : new Set(synced.filter((bucket) => bucket !== newest).map((bucket) => bucket.name))
+}
+
 async function readEntries(dirPath: string): Promise<Dirent[] | null> {
   try {
     return await readdir(dirPath, { withFileTypes: true })
@@ -51,12 +80,16 @@ export async function findSkillFiles(
     if (!entries) {
       return
     }
+    const staleBuckets = await staleSyncedBucketNames(dirPath, entries)
     // Directory entry names add one segment, so siblings share the depth verdict.
     let childrenWithinDepth: boolean | undefined
     for (const entry of entries) {
       signal?.throwIfAborted()
       // Hide transaction siblings so in-flight skills cannot appear twice or be deleted again.
       if (isSkillStagingEntryName(entry.name)) {
+        continue
+      }
+      if (entry.name === SKILL_TRASH_DIRECTORY_NAME || staleBuckets.has(entry.name)) {
         continue
       }
       const entryPath = join(dirPath, entry.name)

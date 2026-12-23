@@ -13,12 +13,12 @@ import {
   fitViewportToCards,
   hitTestFrames,
   type BoardCardGeometry,
+  type BoardLayout,
   type BoardRect,
   type BoardViewport,
   type LayoutPreset
 } from './board-layout-state'
 import { addMissingCards, arrangeBoard } from './board-sync'
-import { AssetDock } from './AssetDock'
 import { AssetLightbox } from './AssetLightbox'
 import { BoardFrames } from './BoardFrames'
 import { BoardToolOverlays } from './BoardToolOverlays'
@@ -26,6 +26,7 @@ import { selectionRects } from './board-selection'
 import { withoutAutoFiling } from './board-areas'
 import { useBoardLinkRules } from './use-board-link-rules'
 import { BoardMissionMap } from './BoardMissionMap'
+import { BoardStatusDock } from './BoardStatusDock'
 import { ALL_WORKSPACES, BoardToolbar } from './BoardToolbar'
 import { useBoardAutoSync, useBoardViewModel } from './use-board-view-model'
 import { cardDisplayTitle } from './BoardTerminalCard'
@@ -41,6 +42,9 @@ import {
   useBoardTerminals
 } from './use-board-terminals'
 import { useBoardChats } from './use-board-chats'
+import { useRemoteBoardStatus } from './use-remote-board-status'
+import { createRemoteTerminal } from './remote-board-actions'
+import { RemoteBoardNotices } from './RemoteBoardNotices'
 import { useBoardIdentity } from './use-board-identity'
 import { useBoardSlotFill } from './use-board-slot-fill'
 import { useAgentActivityPoll } from './use-agent-activity'
@@ -49,7 +53,9 @@ import { useBoardLayoutFiles } from './use-board-layout-files'
 import { useBoardLinks } from './use-board-links'
 import { HandoffDialog } from './HandoffDialog'
 import { BoardLiveContext } from './board-live'
-import { NewFeatureGuide } from './NewFeatureGuide'
+import { GuideBookButton } from './GuideTour'
+import { noteSessions } from './session-ledger'
+import { paneKeyOf } from './board-agent-labels'
 import { RelayBar } from './RelayBar'
 import { RelayCardContext } from './RelayCardBody'
 import { RelayDialog } from './RelayDialog'
@@ -64,6 +70,11 @@ import { BoardCards } from './BoardCards'
 
 const GRID_DOT_SPACING = 24
 const HIGHLIGHT_MS = 1800
+let handledFocusAt = 0
+const NO_NOTES: BoardLayout['notes'] = {}
+const NO_PANELS: BoardLayout['assetPanels'] = {}
+// The layout file belongs to this Mac's own windows.
+const sayLayoutKept = (): void => void toast(DUDU_ADE_COPY.hostLayoutKept)
 
 function isInsideCard(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-board-card]') !== null
@@ -84,27 +95,45 @@ export function InfiniteBoard(): React.JSX.Element {
   const updateCategory = useDuduAdeStore((s) => s.updateCategory)
   const assignCategory = useDuduAdeStore((s) => s.assignCategory)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
-  const { terminals: ptyTerminals, loaded, refresh } = useBoardTerminals()
+  // Fixed for this mount: the overlay remounts the board when the user picks another Mac.
+  const hostId = useDuduAdeStore((s) => s.boardHostId)
+  const local = hostId === null
+  const { terminals: ptyTerminals, loaded, unreachable, refresh } = useBoardTerminals(hostId)
   const ptyMeta = useBoardTerminalMeta(ptyTerminals)
-  const boardChats = useBoardChats()
+  const remoteStatus = useRemoteBoardStatus(hostId, ptyTerminals)
+  // shortcut: a paired Mac's chat cards are not listed; add its chat feed when chats are used away from home.
+  const boardChats = useBoardChats(local)
   // Chat sessions ride the terminal pipeline (auto-add, categories, mission map) under their own keys.
   const terminals = useMemo(
     () => [...ptyTerminals, ...boardChats.chats],
     [ptyTerminals, boardChats.chats]
   )
-  const meta = useMemo(() => new Map([...ptyMeta, ...boardChats.meta]), [ptyMeta, boardChats.meta])
-  const terminalModels = useMemo(
-    () => ({ ...ptyModels, ...boardChats.models }),
-    [ptyModels, boardChats.models]
+  const meta = useMemo(
+    () => new Map([...ptyMeta, ...remoteStatus.meta, ...boardChats.meta]),
+    [ptyMeta, remoteStatus.meta, boardChats.meta]
   )
-  const flows = useBoardHandoffFlows(terminals)
+  const terminalModels = useMemo(
+    () => (local ? { ...ptyModels, ...boardChats.models } : remoteStatus.models),
+    [local, ptyModels, remoteStatus.models, boardChats.models]
+  )
+  const windowNames = board.names
+  useEffect(
+    () =>
+      noteSessions(
+        terminals.map((t) => ({ paneKey: paneKeyOf(t), name: cardDisplayTitle(t, windowNames) })),
+        terminalModels
+      ),
+    [terminals, terminalModels, windowNames]
+  )
+  const flows = useBoardHandoffFlows(terminals, local)
   const identity = useBoardIdentity({
     terminals,
     meta,
     providerIds: boardChats.providerIds,
-    loaded
+    loaded,
+    ownFiles: local
   })
-  useBoardSlotFill({ terminals, identities: identity.identities, refresh })
+  useBoardSlotFill({ terminals, identities: identity.identities, refresh, enabled: local })
   useAgentActivityPoll()
   const boardView = useDuduAdeStore((s) => s.boardView)
   const [workspaceFilter, setWorkspaceFilter] = useState(ALL_WORKSPACES)
@@ -185,9 +214,11 @@ export function InfiniteBoard(): React.JSX.Element {
   const focusContextRef = useRef({ board, liveKeys, centerOn, updateCategory })
   focusContextRef.current = { board, liveKeys, centerOn, updateCategory }
   useEffect(() => {
-    if (!focusRequest) {
+    // A request made elsewhere (Brain) opens the board first, so it waits for the windows; an old one is not repeated.
+    if (!focusRequest || !loaded || focusRequest.at === handledFocusAt) {
       return
     }
+    handledFocusAt = focusRequest.at
     const context = focusContextRef.current
     const geometry = context.board.cards[focusRequest.key]
     if (!geometry || !context.liveKeys.includes(focusRequest.key)) {
@@ -205,7 +236,7 @@ export function InfiniteBoard(): React.JSX.Element {
     setHighlightKey(focusRequest.key)
     const timer = setTimeout(() => setHighlightKey(null), HIGHLIGHT_MS)
     return () => clearTimeout(timer)
-  }, [focusRequest])
+  }, [focusRequest, loaded])
 
   const toBoardPoint = (clientX: number, clientY: number): { x: number; y: number } => {
     const rect = viewportRef.current?.getBoundingClientRect()
@@ -268,7 +299,7 @@ export function InfiniteBoard(): React.JSX.Element {
   const { focusedKey, activateCard, onBoardPointerDownCapture, stopFocusAnimation } =
     useBoardTerminalFocus({ rectFor, screen, viewportStateRef, setPanViewport, setViewport })
   stopFocusAnimationRef.current = stopFocusAnimation
-  const { applyLink } = useBoardLinkRules({ board, terminalsByKey, meta })
+  const { applyLink } = useBoardLinkRules({ board, terminalsByKey, meta, remind: local })
   const relayDeps = useMemo(
     () => ({ terminals, meta, applyLink, onHighlight: setHighlightKey }),
     [terminals, meta, applyLink]
@@ -358,6 +389,10 @@ export function InfiniteBoard(): React.JSX.Element {
   // A new terminal is a real tab in the active workspace; its card appears once the runtime lists it.
   const [pendingTabId, setPendingTabId] = useState<string | null>(null)
   const createNewTerminal = (): void => {
+    if (hostId) {
+      void createRemoteTerminal(hostId, terminals, focusedKey).then(setPendingTabId)
+      return
+    }
     const state = useAppStore.getState()
     const worktreeId = state.activeWorktreeId
     if (!worktreeId) {
@@ -401,15 +436,16 @@ export function InfiniteBoard(): React.JSX.Element {
 
   const viewportRect = visibleBoardRect(viewport, screen)
 
-  useArtifactIndexRepair(board.notes)
-  useRestoreManualAssets(board.assetPanels, terminalsByKey)
+  // Both mend cards from this Mac's own files.
+  useArtifactIndexRepair(local ? board.notes : NO_NOTES)
+  useRestoreManualAssets(local ? board.assetPanels : NO_PANELS, terminalsByKey)
   const assetDrop = useBoardAssetDrop({ frames, toBoardPoint })
 
   const dotSize = GRID_DOT_SPACING * viewport.zoom
   const live = useMemo(() => ({ terminals, meta }), [terminals, meta])
   return (
     <BoardLiveContext.Provider value={live}>
-      <div className="flex h-full w-full min-w-0">
+      <div className="relative flex h-full w-full min-w-0">
         <div className="flex min-w-0 flex-1 flex-col">
           <BoardWorkspaceTabs />
           <div
@@ -541,6 +577,9 @@ export function InfiniteBoard(): React.JSX.Element {
               onNewTerminal={createNewTerminal}
               onAddAllOffBoard={addAllOffBoard}
               onAddNote={(kind, note) => {
+                if (kind === 'relay' && !local) {
+                  return ''
+                }
                 const center = screenCenterPoint()
                 return addNote(kind, { x: center.x - 140, y: center.y - 120 }, note)
               }}
@@ -560,14 +599,20 @@ export function InfiniteBoard(): React.JSX.Element {
                 updateBoard((current) => ({ autoPush: current.autoPush === false }))
               }
               onAutoClassify={() => updateBoard(withoutAutoFiling)}
-              onSaveLayout={layoutFiles.saveLayout}
-              onRestoreLayout={layoutFiles.restoreLayout}
+              onSaveLayout={local ? layoutFiles.saveLayout : sayLayoutKept}
+              onRestoreLayout={local ? layoutFiles.restoreLayout : sayLayoutKept}
             />
 
-            <HandoffDialog terminals={terminals} />
-            <RelayDialog terminals={terminals} />
-            <RelayBar terminals={terminals} meta={meta} onAddCard={addRelayCard} />
-            <NewFeatureGuide />
+            {local ? (
+              <>
+                <HandoffDialog terminals={terminals} />
+                <RelayDialog terminals={terminals} />
+                <RelayBar terminals={terminals} meta={meta} onAddCard={addRelayCard} />
+              </>
+            ) : (
+              <RemoteBoardNotices unreachable={unreachable} />
+            )}
+            <GuideBookButton className="absolute bottom-3 left-3 z-30 rounded-full border border-border bg-background/95 shadow" />
             {boardView === 'graph' ? (
               <BoardGraphLayer
                 board={board}
@@ -581,10 +626,8 @@ export function InfiniteBoard(): React.JSX.Element {
               />
             ) : null}
             <BoardMissionMap
-              groups={missionGroups}
               rects={minimapRects}
               viewportRect={viewportRect}
-              onFocus={(key) => useDuduAdeStore.getState().focusCard(key)}
               onJump={(point) =>
                 setViewport({
                   zoom: viewport.zoom,
@@ -596,7 +639,7 @@ export function InfiniteBoard(): React.JSX.Element {
             <AssetLightbox />
           </div>
         </div>
-        <AssetDock />
+        <BoardStatusDock groups={missionGroups} />
       </div>
     </BoardLiveContext.Provider>
   )

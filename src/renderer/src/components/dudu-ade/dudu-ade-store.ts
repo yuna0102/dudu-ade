@@ -19,7 +19,8 @@ import { withAssetMeta } from './asset-meta'
 import { joinCutAssetLinks } from './board-artifact-repair'
 import { EMPTY_ASSET_PANEL, addPanelAssets, removePanelAsset } from './board-asset-panels'
 import { rekeyBoardCard } from './board-links'
-import { BOARDS_STORAGE_KEY, loadBoardWorkspaces } from './board-workspaces-storage'
+import { BOARD_HOST_STORAGE_KEY, isBoardHostId, type BoardHostId } from './board-host'
+import { boardsStorageKey, loadBoardWorkspaces } from './board-workspaces-storage'
 import { readPersistedJson, writePersistedJsonSoon } from './dudu-ade-persistence'
 import type { AssetDockState, CollectedAsset, DuduAdeState } from './dudu-ade-store-types'
 
@@ -43,9 +44,29 @@ function isDockState(value: unknown): boolean {
   return !!dock && typeof dock.width === 'number' && Array.isArray(dock.pinnedIds)
 }
 
-function persistWorkspaces(workspaces: BoardWorkspaces): BoardWorkspaces {
-  writePersistedJsonSoon(BOARDS_STORAGE_KEY, workspaces)
+// The latest boards of each Mac seen this session: storage is written a moment later than they change.
+const boardsByHost = new Map<BoardHostId, BoardWorkspaces>()
+
+function persistWorkspaces(
+  { boardHostId }: Pick<DuduAdeState, 'boardHostId'>,
+  workspaces: BoardWorkspaces
+): BoardWorkspaces {
+  boardsByHost.set(boardHostId, workspaces)
+  writePersistedJsonSoon(boardsStorageKey(boardHostId), workspaces)
   return workspaces
+}
+
+/** Assets are shared by every Mac's boards, so a change to one reaches the boards not on screen too. */
+function onHiddenBoards(
+  { boardHostId }: Pick<DuduAdeState, 'boardHostId'>,
+  change: (board: BoardLayout) => BoardLayout
+): void {
+  for (const hostId of new Set([null, ...boardsByHost.keys()])) {
+    if (hostId !== boardHostId) {
+      const hidden = boardsByHost.get(hostId) ?? loadBoardWorkspaces(hostId)
+      persistWorkspaces({ boardHostId: hostId }, { ...hidden, boards: hidden.boards.map(change) })
+    }
+  }
 }
 
 function persistAssets(assets: CollectedAsset[]): CollectedAsset[] {
@@ -64,7 +85,7 @@ function withActiveBoard(
 ): Pick<DuduAdeState, 'workspaces' | 'board'> {
   const current = activeBoard(state.workspaces)
   const board = { ...current, ...update(current) }
-  const workspaces = persistWorkspaces({
+  const workspaces = persistWorkspaces(state, {
     ...state.workspaces,
     boards: state.workspaces.boards.map((entry) => (entry.id === board.id ? board : entry))
   })
@@ -79,14 +100,15 @@ function movedAssetCards(
   if (moved.size === 0) {
     return {}
   }
-  const workspaces = persistWorkspaces({
-    ...state.workspaces,
-    boards: state.workspaces.boards.map((board) =>
-      [...moved].reduce(
-        (next, [from, to]) => rekeyBoardCard(next, assetCardKey(from), assetCardKey(to)),
-        board
-      )
+  const rekey = (board: BoardLayout): BoardLayout =>
+    [...moved].reduce(
+      (next, [from, to]) => rekeyBoardCard(next, assetCardKey(from), assetCardKey(to)),
+      board
     )
+  onHiddenBoards(state, rekey)
+  const workspaces = persistWorkspaces(state, {
+    ...state.workspaces,
+    boards: state.workspaces.boards.map(rekey)
   })
   return { workspaces, board: activeBoard(workspaces) }
 }
@@ -104,18 +126,38 @@ function withoutCardEverywhere(
     ),
     links: board.links.filter((link) => !keys.has(link.from) && !keys.has(link.to))
   })
-  const workspaces = persistWorkspaces({
+  onHiddenBoards(state, strip)
+  const workspaces = persistWorkspaces(state, {
     ...state.workspaces,
     boards: state.workspaces.boards.map(strip)
   })
   return { workspaces, board: activeBoard(workspaces) }
 }
 
-const initialWorkspaces = loadBoardWorkspaces()
+const initialHostId = readPersistedJson<BoardHostId>(BOARD_HOST_STORAGE_KEY, null, isBoardHostId)
+const initialWorkspaces = loadBoardWorkspaces(initialHostId)
 
 export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
   panel: null,
   agentsTab: 'dashboard',
+  boardHostId: initialHostId,
+  setBoardHost: (hostId) =>
+    set((state) => {
+      if (state.boardHostId === hostId) {
+        return {}
+      }
+      writePersistedJsonSoon(BOARD_HOST_STORAGE_KEY, hostId)
+      const workspaces = boardsByHost.get(hostId) ?? loadBoardWorkspaces(hostId)
+      return {
+        boardHostId: hostId,
+        workspaces,
+        board: activeBoard(workspaces),
+        // These name cards of the board being left.
+        focusRequest: null,
+        handoffFrom: null,
+        relayFrom: null
+      }
+    }),
   workspaces: initialWorkspaces,
   board: activeBoard(initialWorkspaces),
   assets: readPersistedJson<CollectedAsset[]>(ASSETS_STORAGE_KEY, [], Array.isArray),
@@ -151,13 +193,13 @@ export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
   closePanel: () => set({ panel: null, previewAssetId: null }),
   switchBoard: (id) =>
     set((state) => {
-      const workspaces = persistWorkspaces({ ...state.workspaces, activeId: id })
+      const workspaces = persistWorkspaces(state, { ...state.workspaces, activeId: id })
       return { workspaces, board: activeBoard(workspaces) }
     }),
   addBoard: (name, kind = 'free', worktrees = [], custom) =>
     set((state) => {
       const board = buildTemplateBoard(kind, name, worktrees, custom)
-      const workspaces = persistWorkspaces({
+      const workspaces = persistWorkspaces(state, {
         activeId: board.id,
         boards: [...state.workspaces.boards, board]
       })
@@ -165,7 +207,7 @@ export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
     }),
   renameBoard: (id, name) =>
     set((state) => {
-      const workspaces = persistWorkspaces({
+      const workspaces = persistWorkspaces(state, {
         ...state.workspaces,
         boards: state.workspaces.boards.map((board) =>
           board.id === id ? { ...board, name } : board
@@ -180,13 +222,13 @@ export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
         return {}
       }
       const activeId = state.workspaces.activeId === id ? boards[0].id : state.workspaces.activeId
-      const workspaces = persistWorkspaces({ activeId, boards })
+      const workspaces = persistWorkspaces(state, { activeId, boards })
       return { workspaces, board: activeBoard(workspaces) }
     }),
   updateBoard: (update) => set((state) => withActiveBoard(state, update)),
   carryCard: (from, to) =>
     set((state) => {
-      const workspaces = persistWorkspaces({
+      const workspaces = persistWorkspaces(state, {
         ...state.workspaces,
         boards: state.workspaces.boards.map((board) => rekeyBoardCard(board, from, to))
       })

@@ -32,6 +32,7 @@ export const OUTPUT_ICON: Record<OutputKind, { icon: LucideIcon; tone: string; l
   image: { icon: Image, tone: 'text-pink-300', label: '이미지' },
   pdf: { icon: File, tone: 'text-red-300', label: 'PDF' },
   video: { icon: Film, tone: 'text-violet-300', label: '영상' },
+  document: { icon: File, tone: 'text-muted-foreground', label: '문서 파일' },
   'artifact-link': { icon: Sparkles, tone: 'text-primary', label: '아티팩트' }
 }
 

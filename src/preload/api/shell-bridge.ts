@@ -1,3 +1,22 @@
+import type {
+  BrainFilingResult,
+  BrainTopic,
+  BrainTopicFile,
+  BrainTopicsResult
+} from '../../shared/dudu-ade-brain-topics'
+import type {
+  AiAccount,
+  ConnectionsStatus,
+  MacSetupStatus
+} from '../../shared/dudu-ade-connections'
+import type {
+  BrainAnswer,
+  BrainQuestion,
+  HandoffDoc,
+  TaskPlan,
+  TaskPlanRequest,
+  VoiceMeaning
+} from '../../shared/dudu-ade-task-plan'
 import type { SharedInstructionStatus } from '../../shared/dudu-ade-shared-instructions'
 import type { SkillSummary } from '../../shared/dudu-ade-skills'
 import type {
@@ -115,6 +134,8 @@ export const shellApi = {
   duduAdeReadOutIndex: (): Promise<{ outRoot: string; text: string }> =>
     ipcRenderer.invoke('duduAde:readOutIndex'),
 
+  duduAdeReadBoardSetup: (): Promise<string | null> => ipcRenderer.invoke('duduAde:readBoardSetup'),
+
   duduAdeReadBoardRestore: (): Promise<string | null> =>
     ipcRenderer.invoke('duduAde:readBoardRestore'),
 
@@ -172,6 +193,47 @@ export const shellApi = {
 
   duduAdeCaptureArtifactThumb: (contentsId: number, id: string): Promise<string | null> =>
     ipcRenderer.invoke('duduAde:captureArtifactThumb', contentsId, id),
+
+  duduAdeMacSetup: (): Promise<MacSetupStatus> => ipcRenderer.invoke('duduAde:macSetup'),
+
+  duduAdeOpenSleepSettings: (laptop: boolean): Promise<void> =>
+    ipcRenderer.invoke('duduAde:openSleepSettings', laptop),
+
+  duduAdeAiAccounts: (): Promise<AiAccount[]> => ipcRenderer.invoke('duduAde:aiAccounts'),
+
+  duduAdeConnections: (): Promise<ConnectionsStatus> => ipcRenderer.invoke('duduAde:connections'),
+
+  duduAdeConnectAntigravity: (service: string): Promise<boolean> =>
+    ipcRenderer.invoke('duduAde:connectAntigravity', service),
+
+  duduAdeWidenConnection: (args: { server: string; folder: string }): Promise<boolean> =>
+    ipcRenderer.invoke('duduAde:widenConnection', args),
+
+  duduAdeHandoffDocs: (): Promise<HandoffDoc[]> => ipcRenderer.invoke('duduAde:handoffDocs'),
+
+  duduAdePlanTask: (request: TaskPlanRequest): Promise<TaskPlan | null> =>
+    ipcRenderer.invoke('duduAde:planTask', request),
+
+  duduAdeUnderstandVoice: (args: {
+    said: string
+    windows: { key: string; name: string }[]
+  }): Promise<VoiceMeaning | null> => ipcRenderer.invoke('duduAde:understandVoice', args),
+
+  duduAdeCreateTaskFolder: (name: string): Promise<string | null> =>
+    ipcRenderer.invoke('duduAde:createTaskFolder', name),
+
+  duduAdeAskBrain: (question: BrainQuestion): Promise<BrainAnswer> =>
+    ipcRenderer.invoke('duduAde:askBrain', question),
+
+  duduAdeBrainTopics: (args: {
+    files: BrainTopicFile[]
+    keep: string[]
+  }): Promise<BrainTopicsResult> => ipcRenderer.invoke('duduAde:brainTopics', args),
+
+  duduAdeBrainFile: (args: {
+    files: BrainTopicFile[]
+    topics: BrainTopic[]
+  }): Promise<BrainFilingResult> => ipcRenderer.invoke('duduAde:brainFile', args),
 
   duduAdeDesignBoard: (description: string): Promise<{ plan?: unknown; error?: string }> =>
     ipcRenderer.invoke('duduAde:designBoard', description),

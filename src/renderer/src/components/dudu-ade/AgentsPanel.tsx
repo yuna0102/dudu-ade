@@ -12,11 +12,10 @@ import type {
   AgentInstructionGroup
 } from '../../../../shared/dudu-ade-terminal-models'
 import { AGENTS_COPY } from './agents-copy'
-import { AgentsDashboard, openAccountSettings } from './AgentsDashboard'
+import { AgentsDashboard } from './AgentsDashboard'
+import { ConnectionsPanel } from './ConnectionsPanel'
 import { useDuduAdeStore } from './dudu-ade-store'
 import { SearchBox, SkillList } from './SkillList'
-
-export { openAccountSettings }
 
 const GROUP_ORDER: AgentInstructionGroup[] = ['common', 'claude', 'codex', 'antigravity', 'grok']
 
@@ -28,6 +27,9 @@ export function AgentsPanel(): React.JSX.Element {
   }
   if (tab === 'skills') {
     return <FileBrowser load={() => window.api.shell.duduAdeAgentSkills?.()} grouped={false} />
+  }
+  if (tab === 'connections') {
+    return <ConnectionsPanel />
   }
   return <AgentsDashboard />
 }

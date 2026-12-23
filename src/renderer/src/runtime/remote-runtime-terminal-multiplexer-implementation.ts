@@ -23,6 +23,10 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
     viewport?: { cols: number; rows: number }
     /** Stable across this pane's reattaches so the host can dedupe replayed input. */
     inputSessionId?: string
+    /** The view shows output but never answers terminal queries; the host keeps answering them. */
+    passiveView?: boolean
+    /** History rows wanted in the first image. */
+    scrollbackRows?: number
     callbacks: RemoteRuntimeMultiplexedTerminalCallbacks
   }): Promise<RemoteRuntimeMultiplexedTerminal> {
     const streamId = this.allocateStreamId()
@@ -156,7 +160,9 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
               : {}),
             ...(args.inputSessionId ? { inputAck: 1 } : {})
           },
-          ...(args.inputSessionId ? { inputSessionId: args.inputSessionId } : {})
+          ...(args.inputSessionId ? { inputSessionId: args.inputSessionId } : {}),
+          ...(args.passiveView ? { passiveView: true } : {}),
+          ...(args.scrollbackRows === undefined ? {} : { scrollbackRows: args.scrollbackRows })
         })
       )
       if (!sent) {

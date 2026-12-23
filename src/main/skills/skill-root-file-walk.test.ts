@@ -1,5 +1,5 @@
 import type * as FsPromises from 'node:fs/promises'
-import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -35,6 +35,42 @@ async function writeFileAt(path: string, content = 'x'): Promise<void> {
 }
 
 describe('findSkillFiles', () => {
+  it('ignores skills parked in .trash', async () => {
+    const root = join(await makeTree(), 'skills')
+    await writeFileAt(join(root, 'live', 'SKILL.md'))
+    await writeFileAt(join(root, '.trash', '123', 'live', 'SKILL.md'))
+
+    expect(await findSkillFiles(root, 4)).toEqual([join(root, 'live', 'SKILL.md')])
+  })
+
+  it('reads only the most recently synced account bucket', async () => {
+    const root = join(await makeTree(), 'skills')
+    const synced = join(root, 'synced')
+    for (const [bucket, seconds] of [
+      ['a-old', 1000],
+      ['b-current', 2000]
+    ] as const) {
+      await writeFileAt(join(synced, `.bucket-${bucket}`))
+      await writeFileAt(join(synced, bucket, 'docs', 'SKILL.md'))
+      const marker = join(synced, bucket, '.last-complete-round')
+      await writeFileAt(marker)
+      await utimes(marker, seconds, seconds)
+    }
+
+    expect(await findSkillFiles(root, 4)).toEqual([join(synced, 'b-current', 'docs', 'SKILL.md')])
+  })
+
+  it('keeps every bucket when none has finished syncing, and unmarked sibling folders', async () => {
+    const root = join(await makeTree(), 'skills')
+    for (const bucket of ['a', 'b']) {
+      await writeFileAt(join(root, 'synced', `.bucket-${bucket}`))
+      await writeFileAt(join(root, 'synced', bucket, 'docs', 'SKILL.md'))
+      await writeFileAt(join(root, 'plain', bucket, 'docs', 'SKILL.md'))
+    }
+
+    expect(await findSkillFiles(root, 4)).toHaveLength(4)
+  })
+
   it('finds packages inside the depth bound and ignores deeper ones', async () => {
     const root = join(await makeTree(), 'skills')
     await writeFileAt(join(root, 'near', 'SKILL.md'))

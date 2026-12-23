@@ -6,7 +6,7 @@ import type {
   TemplateSlot,
   TemplateWorktree
 } from './board-templates'
-import { fitsSlot, templateRelay, type FilledSlot } from './board-template-relay'
+import { fitsSlot, RELAY_AREA, templateRelay, type FilledSlot } from './board-template-relay'
 import { useDuduAdeStore } from './dudu-ade-store'
 
 /** How one window place is filled when the board is made. */
@@ -143,7 +143,7 @@ export function createBoardWithWindows(args: {
         failed += 1
       } else {
         pendingSlots.push({ tabId, at: slot.at, categoryId, since: Date.now() })
-        filled[index] = { tabId, model: choice.model }
+        filled[index] = { tabId, model: choice.model, agent: choice.agent }
       }
     }
   })
@@ -158,6 +158,11 @@ export function createBoardWithWindows(args: {
       ...(pendingSlots.length > 0 ? { pendingSlots } : {}),
       ...(relay ? { relay } : {})
     }))
+  }
+  const beside = plan.areas.find((area) => area.name === RELAY_AREA)
+  if (relay && beside) {
+    // Under its terminals; left to itself the card lands in the middle of the screen, over other cards.
+    store.addNote('relay', { x: beside.x, y: beside.y + beside.h + 60 })
   }
   return failed
 }

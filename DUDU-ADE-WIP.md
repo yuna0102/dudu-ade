@@ -1,4 +1,33 @@
-# Dudu ADE 보드 업그레이드 재개 메모 (1103)
+# Dudu ADE 작업 메모
+
+## 0. 앞으로 늘 챙길 원칙 (사용자 요청, 계속 누적)
+
+새 기능을 만들거나 고칠 때 사용자가 말하지 않아도 확인합니다. 새로 배운 것은 이 목록에 한 줄씩 더합니다.
+
+| 원칙                          | 확인할 것                                                                                                                               |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 뒤로 가면 직전 화면           | 새 화면은 뒤로, 앞으로 기록에 넣는다(`dudu-ade-nav-entry.ts`, `use-panel-history.ts`). 자산, 스킬, 설정에서 돌아와도 보던 화면이 나온다 |
+| 알아낼 수 있는 것은 묻지 않음 | 맥, 작업 공간, 모델은 앱이 먼저 정하고 사용자는 바꾸기만 한다                                                                           |
+| 급한 것 먼저                  | 답을 기다리는 일이 맨 위. 숫자는 지금 할 일만 센다                                                                                      |
+| 이미 끝난 일은 정리           | 목록에는 새로고침과 되돌리기를 같이 둔다                                                                                                |
+| 보내기 전 확인                | 음성과 추천은 무엇을 어디에 보낼지 보여 주고 "예"를 받은 뒤 실행한다                                                                    |
+| AI가 있는 창에만 보냄         | AI가 꺼진 창에 글을 보내면 명령으로 실행된다. 저장된 상태가 아니라 실제 프로세스로 확인한다(`running-agents.ts`)                        |
+| 누른 뒤 결과가 보임           | 창을 열거나 보내면 그 카드로 이동한다(`focus-when-listed.ts`)                                                                           |
+| 지워도 자료는 남음            | 폴더 삭제는 묶음만 없앤다. 파일은 지우지 않고 되돌리기를 준다                                                                           |
+| 기능은 적게, 이름은 쉽게      | 자주 쓰지 않는 것은 아이콘과 이름표로. 같은 일을 하는 버튼을 두 개 만들지 않는다                                                        |
+| 색은 오르카 한 벌             | `main.css` 어두운 테마 토큰만 쓴다. 새 색을 직접 적지 않는다                                                                            |
+| 대화 하나는 창 하나           | 이미 열린 세션은 새로 열지 않고 그 창으로 이동한다                                                                                      |
+| 개인 자료 분리                | 개인 폴더와 개인 계정 대화는 목록에 넣지 않는다                                                                                         |
+| 안내는 화면에서 하나씩        | 설명을 한꺼번에 띄우지 않는다. 기능이 바뀌면 `guide-chapters.ts` 를 같이 고친다                                                         |
+| 묻는 것은 한곳에              | 터미널의 질문과 허락은 "결정" 탭에 저절로 뜨고 그 자리에서 답한다. 문서를 고르게 하지 않는다                                            |
+| 연결은 한곳에서               | 계정과 외부 서비스는 에이전트 > 연결. 한 폴더에만 있는 연결은 모든 폴더로 넓힌다                                                        |
+| 자료는 내용으로 묶음          | 폴더가 아니라 읽은 내용으로 주제를 정한다. 없어진 파일은 빼고 보여 준다                                                                 |
+| 음성은 정확도가 먼저          | macOS 받아쓰기(`native/dudu-dictation`)가 기본. 다른 모델은 설정에서 고를 때만                                                          |
+| 새 맥처럼 확인                | 빈 자료로 처음 여는 상태도 본다. 원래 앱의 첫 안내와 팁은 띄우지 않는다                                                                 |
+| 버전                          | Dudu 버전은 `dudu-ade-version.ts` 와 릴리즈 태그를 같이 올린다. `package.json` 은 바탕이 된 Orca 버전                                   |
+| 데모로 먼저                   | 바뀐 앱은 데모에서 눌러 본 뒤 설치한다. 쓰는 앱 교체는 사용자 확인 후                                                                   |
+
+## 이전 기록: Dudu ADE 보드 업그레이드 재개 메모 (1103)
 
 브랜치 `dudu-ade`, 이전 작업 커밋 68f2e7d6 위에 이어서 작업했습니다. 타입체크(`pnpm tc`)와 관련 단위 테스트(36개 파일, 200개)는 통과한 상태로 커밋했습니다.
 
@@ -295,3 +324,45 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 - 터미널 제목과 `/rename`: `BoardTerminalCard.tsx` 제목을 `EditableCardTitle` 로 두 번 눌러 수정(보드 이름과 탭 제목 동시 반영), `cardDisplayTitle` 과 `board-identity.ts` 가 기본 `Terminal N` 이름 대신 실제 세션 제목을 우선 표시, Antigravity `AgentControls` 에 `/title on` 동기화 항목 추가
 - GitHub `yuna0102/dudu-ade` 기본 브랜치를 `dudu-ade` 에서 `main` 으로 변경
 - 검증: 타입체크(`run-typecheck-projects-in-parallel.mjs`), oxlint(275개 파일 0 오류), Vitest 95개 파일 555개 통과
+
+## 1223: 스킬 목록 중복 수정 (빌드, 설치, 커밋 전)
+
+- 원인: `~/.claude/skills/synced` 에 계정별 묶음이 따로 쌓이고 `.trash` 까지 읽어 같은 이름이 2~4개씩 보였습니다(95개).
+- 수정: `src/main/skills/skill-root-file-walk.ts` 에서 `.trash` 를 건너뛰고, `.bucket-` 표식이 있는 묶음은 `.last-complete-round` 가 가장 최근인 것만 읽습니다(72개). 스킬 시험 530개와 node 타입 검사 통과.
+- 설치된 앱(12/18)에는 아직 들어가지 않았습니다. 예전 묶음은 `~/.claude/skills-보관-1223/` 으로 옮겨 두었습니다.
+
+## 1223: 다른 맥 보드(맥북에서 맥 스튜디오 이어 쓰기) 1~3단계 (설치, 커밋 전)
+
+- **맥 고르기:** 보드 이름 앞 `BoardHostPicker.tsx`. 맥마다 보드를 따로 저장(`dudu-ade:boards:v2:<환경 id>`, `board-host.ts`, `dudu-ade-store.ts setBoardHost`). 맥을 바꾸면 `InfiniteBoard` 를 새로 그림
+- **카드:** `BoardTerminal.hostId` 가 있으면 다른 맥의 카드. 목록 `terminal.list`, 상태 `worktree.ps`(`use-remote-board-status.ts`), 이름 바꾸기, 새 터미널, 탭 열기는 `remote-board-actions.ts`
+- **연결과 입력:** `dashboard-popout/remote-runtime-terminal-preview-api.ts`(카드마다 자기 연결, 계속 재시도), `remote-preview-input.ts`(순번으로 한 번만 실행, 끊긴 동안 보관). 자동으로 보내지 않는 경우: 30초 지남, 상대 앱 재시작, Enter 등이 있는데 화면이 바뀜. 화면이 닫히면 남은 입력을 알림으로 돌려줌(`report-unsent-input.ts`)
+- **크기:** 다른 맥의 크기를 유지하고 축소 표시. "이 맥 크기에 맞추기"를 눌렀을 때만 바꾸고 저장하지 않음. 연결이 끊기면 풀림
+- **스튜디오 쪽:** 구독에 선택 항목 `passiveView`(보기 전용이라 질의 응답은 스튜디오가 계속 맡음), `scrollbackRows`(처음 200줄) 추가. 두 맥 모두 새 버전이어야 효과가 있음
+- **원격 보드에서 끈 것:** 배치 파일 저장, 넘기기, 릴레이, 채팅 전환, 연결선 알림(그 맥이 직접 보냄), 채팅 카드 목록
+- **시험:** `tests/e2e/dudu-ade-remote-board.spec.ts`(앱 두 개를 실제로 연결). `pnpm` 이 없으면 `pnpm` 을 `npm` 으로 넘기는 임시 스크립트로 실행
+- **주의:** 지금 `out/` 은 시험용 빌드(`--mode e2e`)라 설치본을 만들기 전에 다시 빌드해야 함
+- **원래 있던 실패 11개**(이번 변경과 무관, 원본에서도 같음): `repos-create`, `usage-credentials`, `terminal-subscribe-late-renderer-desktop-depth`
+
+## 1223 저녁: Brain 그래프, ⌘N, Voice, 세션, 현황판 (데모 설치, 정식 설치와 커밋 전)
+
+- **화면 3개:** `SurfaceSwitch.tsx` 의 Terminal, Brain, Voice. Brain 과 Voice 는 창 전체를 덮고 자체 뒤로, 앞으로 버튼이 있음(`DuduAdeOverlay.tsx`)
+- **Brain:** `BrainPanel.tsx`(그래프, 질문, 자료 카드), `BrainFolderTree.tsx`(폴더 추가, 이름, 삭제), `BrainNoteDialog.tsx`, 그림은 `brain-nebula.ts` + `nebula-scene.ts`(자리) + `nebula-draw.ts`(그리기). 자동 분류는 `brain-folders.ts`, 사용자가 바꾼 것은 `brain-store.ts`. 질문은 `task-ai.ts` 의 `askBrain`
+- **⌘N:** `CommandBar.tsx`, `TaskPlanEditor.tsx`, `use-task-planner.ts`(즉시 추천 뒤 AI 추천으로 교체), 실행은 `task-run.ts`. 담당이 여럿이면 지휘 창 하나를 열고 릴레이로 나눔. 워크트리 만들기 단축키는 ⌘⇧N 만 남김
+- **Voice:** `VoicePanel.tsx`, `voice-orb.ts`, `voice-intent.ts`(말 해석), `use-listening.ts`(앱 받아쓰기 연결, 1.6초 조용하면 끝)
+- **세션 탭:** `SessionsPanel.tsx`, `session-ledger.ts`(대화가 어느 창에서 열렸는지 장부). 임시 폴더와 개인 대화 제외
+- **QA에서 고친 것:** 열지 않은 작업 공간에 맡기면 시작되지 않던 문제(`launch-agent-window.ts`), AI가 꺼진 창이 대상에 남던 문제, 자료가 많은 폴더가 하얗게 뭉치던 문제, 연결 규칙 오알림(`board-link-rule.ts`), "써 달라고 해 줘" 해석, 음성 화면 창 순서가 바뀌던 문제
+- **데모 앱:** `~/projects/_tools/orca-demo/install.sh` 로 설치, 갱신. 앱 `~/Applications/Dudu ADE 데모.app`, 자료 `~/Library/Application Support/dudu-ade-demo`. 쓰는 앱과 설정이 나뉨
+- **확인하지 못한 것:** 실제 마이크로 말하기(음성 모델 받기 필요), 다른 맥의 세션 이어 열기, Codex 와 Gemini 창을 실제로 연 협업
+- **원래 있던 실패:** `worktree-creation-chat-handoff.test.tsx` 2개, `wsl-host-deployment-store.test.ts` 3개(윈도우용). 이번에 고친 파일이 아니며 원본에서 다시 돌려 보지는 않음
+
+## 1223 밤: v2.2.0
+
+- **맥 연결 안내:** `MacSetupDialog.tsx`, `MacLinkSteps.tsx`, `AiAccounts.tsx`, `mac-setup-store.ts`, 읽기는 `main/dudu-ade/mac-setup.ts`(Tailscale, 잠자기, Claude, Gemini, Codex, GitHub 로그인). 처음 한 번 저절로 열리고 보드의 맥 이름 메뉴에서 다시 연다. 원래 Orca 첫 화면과 팁은 `withoutFirstRunFlow` 가 끝난 것으로 처리
+- **연결:** `ConnectionsPanel.tsx`, `main/dudu-ade/connections.ts`(`claude mcp list`, `agy mcp list` 를 읽음). 설정값과 키는 화면으로 보내지 않는다
+- **결정:** `DecisionsPanel.tsx`, `ask-of.ts`(마지막 말이 질문인지), 선택지는 원래 있던 `NativeChatInteractiveCard` 를 쓴다. 결정 카드 문서 방식(`decision-cards`, `decision-review`)은 지움
+- **다른 AI로 바꾸기:** `switch-agent.ts`. 새 창이 지난 대화를 이어받고 자리, 이름, 연결선, 릴레이를 물려받는다. 이전 창은 사용자가 닫는다
+- **Voice:** `apple-dictation.ts` + `native/dudu-dictation/main.swift`, 목소리는 `speak-korean.ts`, 말이 점으로 써지는 것은 `voice-words.ts`, 팻말은 `voice-pins.ts`(끌어서 옮기면 창 이름으로 기억), 첨부는 `use-attachments.ts`(⌘N 창과 같이 씀)
+- **Brain:** 옵시디언 구조. 이름 겹침은 `graph-names.ts`, 화면 맞춤은 `graph-camera.ts`
+- **고친 것:** 앱을 다시 켠 뒤 열지 않은 작업 공간의 터미널이 보드에 안 보이던 문제(`adopt-hidden-terminals.ts`), 한 번 확인한 창의 다음 질문이 안 뜨던 문제(알림 키에 시각 추가)
+- **시험용 창:** 데모와 따로 `~/Library/Application Support/dudu-ade-qa` 로 연다(빈 상태에서 시작)
+- **확인하지 못한 것:** 사람이 직접 말한 마이크 소리(합성 음성 파일로는 확인), 실제 맥북과의 연결(앱 두 개를 이은 시험은 통과), Codex(이 맥에 없음)

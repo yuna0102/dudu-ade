@@ -10,7 +10,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RemoteRuntimeMultiplexedTerminalCallbacks } from '@/runtime/remote-runtime-terminal-multiplexer-types'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { parseRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { resetRemoteRuntimeTerminalPreviewSessionsForTests } from './remote-runtime-terminal-preview-api'
 import {
   installPreviewDomFixture,
   mountPreviewLinkInteraction
@@ -36,6 +35,7 @@ import {
 import { openWorkspaceBrowserTabForLink } from '@/lib/workspace-browser-tab-open'
 import { AgentTerminalPreview } from './AgentTerminalPreview'
 import { terminalPreviewApiFor } from './terminal-preview-api'
+import type * as TerminalPreviewApiModule from './terminal-preview-api'
 import { AgentKanbanBoard } from './AgentKanbanBoard'
 import { AgentTerminalPanel } from './AgentTerminalDialog'
 import { handleTerminalHttpLink } from '@/components/terminal-pane/terminal-url-link-hit-testing'
@@ -64,6 +64,8 @@ vi.mock('@/runtime/remote-runtime-terminal-multiplexer', () => ({
       return {
         sendInput: (data: string) => input(ptyId, data),
         claimViewport: () => true,
+        acknowledgesInput: () => true,
+        inputLedgerId: () => 'ledger-1',
         serializeBufferOutcome: async () => ({
           availability: { kind: 'snapshot' },
           snapshot: { data: '', cols: 80, rows: 8, seq: 1 }
@@ -75,6 +77,20 @@ vi.mock('@/runtime/remote-runtime-terminal-multiplexer', () => ({
     }
   })
 }))
+// Each preview has a client of its own; the test keeps one per terminal so it can watch the one in use.
+vi.mock('./terminal-preview-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof TerminalPreviewApiModule>()
+  const clients = new Map<string, ReturnType<typeof actual.terminalPreviewApiFor>>()
+  return {
+    terminalPreviewApiFor: (ptyId: string) => {
+      const client = ptyId.startsWith('remote:')
+        ? (clients.get(ptyId) ?? actual.terminalPreviewApiFor(ptyId))
+        : actual.terminalPreviewApiFor(ptyId)
+      clients.set(ptyId, client)
+      return client
+    }
+  }
+})
 function render(ui: React.ReactElement) {
   return renderWithoutApp(ui, { wrapper: TooltipProvider })
 }
@@ -170,7 +186,6 @@ afterEach(() => {
     instance?.dispose()
   }
   registerWorkspaceHttpLinkBrowserOpener(null)
-  resetRemoteRuntimeTerminalPreviewSessionsForTests()
   disposeDom()
   vi.restoreAllMocks()
   vi.clearAllMocks()
@@ -351,6 +366,7 @@ it.each([false, true])(
     expect(foreground).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalled()
     const wrongPtyId = 'remote:hub-b@@handle-1'
+    const connectWrong = vi.spyOn(terminalPreviewApiFor(wrongPtyId), 'connect')
     view.rerender(
       <AgentTerminalPreview
         {...props}
@@ -358,7 +374,8 @@ it.each([false, true])(
         linkSource={{ ...linkSource, ptyId: wrongPtyId }}
       />
     )
-    await waitFor(() => expect(connect).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(connectWrong).toHaveBeenCalledTimes(1))
+    expect(connect).toHaveBeenCalledTimes(1)
     await output(osc, wrongPtyId)
     const wrongScreen = screenFor(view.container)
     pointer(wrongScreen, 'mousedown', { ctrlKey: true })

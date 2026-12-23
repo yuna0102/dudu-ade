@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { onOnboardingReopened } from '../components/onboarding/show-onboarding-event'
+import {
+  onOnboardingReopened,
+  withoutFirstRunFlow
+} from '../components/onboarding/show-onboarding-event'
 import { shouldShowOnboarding } from '../components/onboarding/should-show-onboarding'
 import {
   getFeatureTipsAppOpenDecision,
@@ -46,7 +49,7 @@ export function useOnboardingAndFeatureTips() {
   )
 
   const applyStartupOnboardingState = useCallback((state: OnboardingState): void => {
-    setOnboarding(state)
+    setOnboarding(withoutFirstRunFlow(state))
     setOnboardingLoaded(true)
   }, [])
 

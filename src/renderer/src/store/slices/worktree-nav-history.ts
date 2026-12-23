@@ -9,6 +9,7 @@ import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '../../../../shared/task-source-context'
+import type { DuduPanelNavEntry } from '../../../../shared/dudu-ade-nav-entry'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import { selectFolderWorkspaces, selectWorktreesByRepo } from '../workspace-record-selectors'
 
@@ -52,6 +53,7 @@ export type WorktreeNavHistoryTaskDetailEntry =
 export type WorktreeNavHistoryViewEntry =
   | WorktreeNavHistorySimpleViewEntry
   | WorktreeNavHistoryTaskDetailEntry
+  | DuduPanelNavEntry
 export type WorktreeNavHistoryEntry = (string & {}) | WorktreeNavHistoryViewEntry
 
 export type WorktreeNavHistorySlice = {
@@ -105,6 +107,9 @@ function isTaskStackEntry(entry: WorktreeNavHistoryEntry): boolean {
 function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   if (typeof entry === 'string') {
     return isSimpleViewEntry(entry) ? `view:${entry}` : `worktree:${entry}`
+  }
+  if (entry.kind === 'dudu-panel') {
+    return `view:dudu:${entry.panel}:${entry.panel === 'agents' ? entry.agentsTab : ''}`
   }
   if (entry.source === 'github') {
     const sourceScope =

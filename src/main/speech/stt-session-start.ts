@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads'
+import { AppleDictationSession, appleDictationPath } from './apple-dictation'
 import { getCatalogModel } from './model-catalog'
 import { OpenAiTranscriptionSession } from './openai-transcription-client'
 import { readOpenAiSpeechApiKey } from './openai-api-key-store'
@@ -59,6 +60,35 @@ export async function startSttDictation(
   }
 }
 
+async function startAppleDictation(
+  state: SttSessionState,
+  hotwordsFilePath: string | undefined
+): Promise<AppleDictationSession> {
+  const path = appleDictationPath()
+  if (!path) {
+    throw new Error(LOCAL_SPEECH_UNAVAILABLE_ERROR)
+  }
+  const isCurrent = (): boolean => state.cloudSession === session
+  const session: AppleDictationSession = new AppleDictationSession(
+    path,
+    hotwordsFilePath,
+    (text) => isCurrent() && state.eventSink?.({ type: 'partial', text }),
+    (error) => {
+      if (isCurrent()) {
+        const sink = state.eventSink
+        state.cloudSession = null
+        state.activeModelId = null
+        state.activeOwner = null
+        state.eventSink = null
+        sink?.({ type: 'error', error: error.message })
+        sink?.({ type: 'stopped' })
+      }
+    }
+  )
+  await session.ready()
+  return session
+}
+
 async function startSttSession(
   state: SttSessionState,
   modelId: string,
@@ -71,7 +101,10 @@ async function startSttSession(
     throw new Error(`Unknown model: ${modelId}`)
   }
 
-  if (manifest.provider === 'openai') {
+  if (manifest.provider === 'openai' || manifest.provider === 'apple') {
+    if (state.cloudSession) {
+      await stopSttDictation(state, owner, { cancelStarting: false })
+    }
     if (state.worker) {
       const existingWorker = state.worker
       await stopSttDictation(state, owner, { cancelStarting: false })
@@ -81,7 +114,10 @@ async function startSttSession(
     if (modelState.status !== 'ready') {
       throw new Error(`Model not ready: ${modelState.status}`)
     }
-    state.cloudSession = new OpenAiTranscriptionSession(modelId, readOpenAiSpeechApiKey)
+    state.cloudSession =
+      manifest.provider === 'apple'
+        ? await startAppleDictation(state, hotwordsFilePath)
+        : new OpenAiTranscriptionSession(modelId, readOpenAiSpeechApiKey)
     state.activeModelId = modelId
     state.activeHotwordsFilePath = undefined
     state.eventSink = sink

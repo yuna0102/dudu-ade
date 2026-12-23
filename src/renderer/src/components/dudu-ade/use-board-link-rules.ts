@@ -29,8 +29,10 @@ export function useBoardLinkRules(args: {
   board: BoardLayout
   terminalsByKey: Map<string, BoardTerminal>
   meta: Map<string, BoardTerminalMeta>
+  /** The terminals' own Mac reminds them; a second board doing it too would send every reminder twice. */
+  remind: boolean
 }): { applyLink: (link: BoardLink) => void } {
-  const { board, terminalsByKey, meta } = args
+  const { board, terminalsByKey, meta, remind } = args
   // A window that was just told something will work and finish on that; this finish is not its own work.
   const echoes = useRef(new Set<string>())
   const lastNudge = useRef(new Map<string, number>())
@@ -79,6 +81,9 @@ export function useBoardLinkRules(args: {
 
   const buckets = useRef(new Map<string, BoardAgentBucket>())
   useEffect(() => {
+    if (!remind) {
+      return
+    }
     const previous = buckets.current
     const next = new Map<string, BoardAgentBucket>()
     for (const [key, info] of meta) {
@@ -125,7 +130,7 @@ export function useBoardLinkRules(args: {
     for (const key of consumed) {
       echoes.current.delete(key)
     }
-  }, [meta, board.links, board.names, terminalsByKey])
+  }, [remind, meta, board.links, board.names, terminalsByKey])
 
   return { applyLink }
 }

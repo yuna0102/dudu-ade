@@ -37,7 +37,7 @@ export function AgentStatusChip({
           'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-px text-3xs font-medium',
           attention === 'respond'
             ? 'bg-orange-500/20 text-orange-600 dark:text-orange-300'
-            : 'bg-[#F1EDFF] text-[#6E48E5] dark:bg-[#6E48E5]/25 dark:text-[#B9A6FF]'
+            : 'bg-[#F1EDFF] text-[#6E48E5] dark:bg-primary/15 dark:text-primary'
         )}
       >
         <Icon className="size-3.5" />

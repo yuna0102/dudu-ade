@@ -1,3 +1,4 @@
+import type { BoardHostId } from './board-host'
 import { readPersistedJson } from './dudu-ade-persistence'
 import {
   assetCardKey,
@@ -9,6 +10,10 @@ import {
 
 export const BOARD_V1_STORAGE_KEY = 'dudu-ade:board:v1'
 export const BOARDS_STORAGE_KEY = 'dudu-ade:boards:v2'
+
+/** Each Mac's boards are kept apart, so looking at another Mac never moves or tidies this one's cards. */
+export const boardsStorageKey = (hostId: BoardHostId): string =>
+  hostId ? `${BOARDS_STORAGE_KEY}:${hostId}` : BOARDS_STORAGE_KEY
 
 export function isBoardWorkspaces(value: unknown): boolean {
   if (!value || typeof value !== 'object') {
@@ -61,9 +66,9 @@ export function migrateV1Board(value: unknown): BoardWorkspaces | null {
 }
 
 /** Saved boards, else the v1 board migrated (its key stays, so an older build still reads it), else a fresh board. */
-export function loadBoardWorkspaces(): BoardWorkspaces {
+export function loadBoardWorkspaces(hostId: BoardHostId = null): BoardWorkspaces {
   const saved = readPersistedJson<BoardWorkspaces | null>(
-    BOARDS_STORAGE_KEY,
+    boardsStorageKey(hostId),
     null,
     isBoardWorkspaces
   )
@@ -80,9 +85,9 @@ export function loadBoardWorkspaces(): BoardWorkspaces {
       boards
     }
   }
-  const migrated = migrateV1Board(
-    readPersistedJson<unknown>(BOARD_V1_STORAGE_KEY, null, () => true)
-  )
+  const migrated = hostId
+    ? null
+    : migrateV1Board(readPersistedJson<unknown>(BOARD_V1_STORAGE_KEY, null, () => true))
   if (migrated) {
     return migrated
   }

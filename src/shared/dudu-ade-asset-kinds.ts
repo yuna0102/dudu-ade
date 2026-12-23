@@ -1,4 +1,11 @@
-export type CollectedAssetKind = 'image' | 'pdf' | 'html' | 'markdown' | 'video' | 'artifact-link'
+export type CollectedAssetKind =
+  | 'image'
+  | 'pdf'
+  | 'html'
+  | 'markdown'
+  | 'video'
+  | 'artifact-link'
+  | 'document'
 
 export const ASSET_EXTENSION_KINDS: Record<string, CollectedAssetKind> = {
   png: 'image',
@@ -20,6 +27,13 @@ export const ASSET_EXTENSION_KINDS: Record<string, CollectedAssetKind> = {
 
 export const ARTIFACT_LINK_PATTERN =
   /https:\/\/claude\.ai\/(?:code\/)?(?:artifact|artifacts|public\/artifacts)\/[A-Za-z0-9_-]+/g
+
+/** Office and plain text files join only when the user brings them in; terminals mention too many of them. */
+const DOCUMENT_FILE = /\.(docx?|pptx?|xlsx?|csv|txt|rtf|odt|hwpx?|key|pages|numbers)$/i
+
+export function importedAssetKind(path: string): CollectedAssetKind | null {
+  return assetKindForPath(path) ?? (DOCUMENT_FILE.test(path) ? 'document' : null)
+}
 
 export function assetKindForPath(path: string): CollectedAssetKind | null {
   const match = /\.([A-Za-z0-9]+)$/.exec(path)

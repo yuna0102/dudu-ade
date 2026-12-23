@@ -1,5 +1,11 @@
 import { assetOwnerKeys, type BoardAssetPanel } from './board-asset-panels'
+import { boardTerminalKey } from './board-terminal-listing'
 import type { CollectedAsset } from './dudu-ade-store-types'
+
+export const ASSET_DRAG_TYPE = 'application/x-dudu-ade-asset'
+
+export const assetSourceTerminalKey = (asset: CollectedAsset): string =>
+  boardTerminalKey(asset.source)
 
 export type SourceChip = { key: string; name: string; count: number }
 

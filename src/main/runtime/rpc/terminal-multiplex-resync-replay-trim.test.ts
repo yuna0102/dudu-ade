@@ -19,7 +19,8 @@ import {
 
 type OutputMeta = { seq?: number; rawLength?: number }
 
-async function setupMultiplexStream(): Promise<{
+async function setupMultiplexStream(subscribe: { passiveView?: true } = {}): Promise<{
+  runtime: OrcaRuntimeService
   binaryFrames: Uint8Array<ArrayBufferLike>[]
   sendClientFrame: (opcode: TerminalStreamOpcode, payload: Uint8Array<ArrayBufferLike>) => void
   emitOutput: (data: string, meta?: OutputMeta) => void
@@ -62,6 +63,7 @@ async function setupMultiplexStream(): Promise<{
     getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
     getLayout: vi.fn().mockReturnValue({ seq: 1 }),
     registerRemoteTerminalViewSubscriber: vi.fn(() => () => {}),
+    registerRawTerminalViewSubscriber: vi.fn(() => () => {}),
     isSoleRemoteTerminalQueryOwner: () => false,
     subscribeToTerminalData: vi.fn(
       (_ptyId: string, cb: (data: string, meta?: OutputMeta) => void) => {
@@ -116,7 +118,8 @@ async function setupMultiplexStream(): Promise<{
         payload: encodeTerminalStreamJson({
           streamId: 5,
           terminal: 'terminal-1',
-          client: { id: 'desktop-1', type: 'desktop' }
+          client: { id: 'desktop-1', type: 'desktop' },
+          ...subscribe
         })
       })
     )!
@@ -127,6 +130,7 @@ async function setupMultiplexStream(): Promise<{
   expect(emitOutput).not.toBeNull()
 
   return {
+    runtime,
     binaryFrames,
     sendClientFrame: (opcode, payload) => {
       handlers.get(5)?.(
@@ -172,6 +176,25 @@ function outputTextsAfterLastSnapshotEnd(frames: Uint8Array<ArrayBufferLike>[]):
     return []
   })
 }
+
+describe('terminal.multiplex passive view', () => {
+  it.each([true, undefined] as const)(
+    'keeps query replies with the host only for a view that never answers (passive=%s)',
+    async (passiveView) => {
+      vi.useFakeTimers()
+      try {
+        const harness = await setupMultiplexStream(passiveView ? { passiveView } : {})
+        const { registerRawTerminalViewSubscriber: raw } = harness.runtime
+        const { registerRemoteTerminalViewSubscriber: remote } = harness.runtime
+        expect(raw).toHaveBeenCalledTimes(passiveView ? 1 : 0)
+        expect(remote).toHaveBeenCalledTimes(passiveView ? 0 : 1)
+        await harness.finish()
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+})
 
 describe('terminal.multiplex requested-snapshot replay trim', () => {
   it('drops snapshot-covered buffered output after an untagged resync reply', async () => {

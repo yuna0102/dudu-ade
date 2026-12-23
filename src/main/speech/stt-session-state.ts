@@ -1,7 +1,13 @@
 import type { Worker } from 'node:worker_threads'
 import type { ModelManager } from './model-manager'
-import type { OpenAiTranscriptionSession } from './openai-transcription-client'
 import type { SttEventSink } from './stt-service'
+
+/** An engine outside the worker: OpenAI, or the one built into macOS. */
+export type SpeechSession = {
+  feedAudio: (samples: Float32Array, sampleRate: number) => void
+  finish: () => Promise<string>
+  cancel: () => void
+}
 
 export type StopInFlight = {
   worker: Worker
@@ -11,8 +17,8 @@ export type StopInFlight = {
 
 export type SttSessionState = {
   worker: Worker | null
-  cloudSession: OpenAiTranscriptionSession | null
-  cloudStopInFlight: { session: OpenAiTranscriptionSession; promise: Promise<void> } | null
+  cloudSession: SpeechSession | null
+  cloudStopInFlight: { session: SpeechSession; promise: Promise<void> } | null
   modelManager: ModelManager
   activeModelId: string | null
   activeHotwordsFilePath: string | undefined

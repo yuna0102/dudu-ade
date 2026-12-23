@@ -5,6 +5,7 @@ import { useShortcutKeyDetails } from '@/hooks/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
+import { useDuduAdeStore } from '../dudu-ade/dudu-ade-store'
 import { Square } from 'lucide-react'
 import { dispatchDictationControl } from './dictation-control-events'
 import { DictationGrapes } from './DictationGrapes'
@@ -17,7 +18,9 @@ export function DictationIndicator() {
   const isHoldMode = useAppStore((state) => state.settings?.voice?.dictationMode === 'hold')
   const shortcut = useShortcutKeyDetails('voice.dictation')
 
-  const isVisible = ['listening', 'starting', 'stopping'].includes(dictationState)
+  // The Voice screen shows the same state in its own orb.
+  const onVoiceScreen = useDuduAdeStore((state) => state.panel === 'voice')
+  const isVisible = !onVoiceScreen && ['listening', 'starting', 'stopping'].includes(dictationState)
   if (!isVisible) {
     return null
   }

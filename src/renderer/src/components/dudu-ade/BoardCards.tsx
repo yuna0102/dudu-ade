@@ -7,7 +7,7 @@ import { paneKeyOf } from './board-agent-labels'
 import type { BoardCardGeometry, BoardLayout, BoardRect } from './board-layout-state'
 import type { BoardTerminal } from './board-terminal-listing'
 import { BoardNoteCard } from './BoardNoteCard'
-import { chatStaysLive } from './board-terminal-focus'
+import { chatStaysLive, isCardOnScreen } from './board-terminal-focus'
 import { BoardTerminalCard, cardDisplayTitle } from './BoardTerminalCard'
 import { sourceOf } from './asset-source'
 import type { CollectedAsset } from './dudu-ade-store-types'
@@ -88,7 +88,11 @@ export function BoardCards({
               focused={focusedKey === key}
               onActivate={onActivate}
               displayTitle={cardDisplayTitle(terminal, board.names)}
-              onScreen={chatStaysLive(geometry, viewportRect, zoom, focusedKey === key)}
+              onScreen={
+                terminal.hostId
+                  ? isCardOnScreen(geometry, viewportRect)
+                  : chatStaysLive(geometry, viewportRect, zoom, focusedKey === key)
+              }
             />
           )
         }

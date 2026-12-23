@@ -41,7 +41,7 @@ export async function publishMultiplexInitialSnapshot(
   // A WSL-moved pane replays its whole carried history once; the first view must hold all of it.
   const firstRows = isMovedPaneHistorySessionId(ptyId)
     ? MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS
-    : MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
+    : Math.min(request.scrollbackRows ?? Infinity, MOBILE_SUBSCRIBE_SCROLLBACK_ROWS)
   let read = await runtime.readTerminal(request.terminal)
   let serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId, undefined, firstRows)
   if (!isMultiplexStreamAttached(state, stream)) {

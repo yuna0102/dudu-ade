@@ -18,8 +18,12 @@ import {
 import { ModelBadge } from './BoardAgentBadges'
 import { afterMenuCloses } from './after-menu'
 import { sendToCard } from './board-link-send'
+import type { SlotAgent } from './board-templates'
 import type { BoardTerminal } from './board-terminal-listing'
+import { cardDisplayTitle } from './BoardTerminalCard'
 import { useDuduAdeStore } from './dudu-ade-store'
+import { switchAgent } from './switch-agent'
+import { useAgentTools } from './use-agent-tools'
 
 const CLAUDE_MODELS: { name: string; hint: string }[] = [
   { name: 'fable', hint: '설계, 태스크 분해' },
@@ -27,6 +31,35 @@ const CLAUDE_MODELS: { name: string; hint: string }[] = [
   { name: 'sonnet', hint: '일반 수정' },
   { name: 'haiku', hint: '단순 반복, 빠른 답' }
 ]
+type OtherAgent = { agent: SlotAgent; model: string; label: string; hint: string }
+
+/** What a window can change to outside its own company: a few that differ in kind, not every variant. */
+export function otherAgents(
+  now: string,
+  agyModels: readonly { id: string; label: string; hint?: string }[]
+): OtherAgent[] {
+  const families = new Set<string>()
+  const gemini = agyModels.filter(({ label }) => {
+    const family = label.replace(/\s*\(.*$/, '')
+    return !families.has(family) && families.add(family)
+  })
+  return [
+    ...CLAUDE_MODELS.map(({ name, hint }) => ({
+      agent: 'claude' as const,
+      model: name,
+      label: `Claude ${name[0].toUpperCase()}${name.slice(1)}`,
+      hint
+    })),
+    ...gemini.slice(0, 3).map(({ id, label, hint = '' }) => ({
+      agent: 'antigravity' as const,
+      model: id,
+      label: label.replace(/\s*\(.*$/, ''),
+      hint
+    })),
+    { agent: 'codex' as const, model: '', label: 'Codex', hint: 'OpenAI 기본 모델' }
+  ].filter((entry) => entry.agent !== now)
+}
+
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const
 
 /**
@@ -45,7 +78,13 @@ export function ModelChip({
   // Slash commands only go to a window known to run Claude Code or Antigravity; a plain shell would run them as commands.
   const claude = known && provider === 'claude'
   const antigravity = known && provider === 'antigravity'
-  const agyModels = useAntigravityModels(antigravity)
+  const agyModels = useAntigravityModels(known)
+  const tools = useAgentTools()
+  // A paired Mac's window is changed on that Mac; a chat card keeps its own provider.
+  const others =
+    known && !terminal.hostId && !terminal.chat
+      ? otherAgents(provider, agyModels).filter((entry) => tools.includes(entry.agent))
+      : []
   const send = (command: string): void => {
     void sendToCard(terminal, command)
   }
@@ -68,7 +107,10 @@ export function ModelChip({
           <ChevronDown className="size-3 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent
+        align="start"
+        className="max-h-[70vh] w-72 overflow-y-auto scrollbar-sleek"
+      >
         <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">
           이 창에서 바로 바꾸기
         </DropdownMenuLabel>
@@ -157,6 +199,31 @@ export function ModelChip({
               : '에이전트가 실행되면 모델이 표시됩니다'}
           </DropdownMenuItem>
         )}
+        {others.length > 0 ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">
+              다른 AI로 바꾸기. 지금 대화를 이어받습니다
+            </DropdownMenuLabel>
+            {others.map((entry) => (
+              <DropdownMenuItem
+                key={`${entry.agent}:${entry.model}`}
+                onSelect={() =>
+                  void switchAgent({
+                    from: terminal,
+                    name: cardDisplayTitle(terminal, useDuduAdeStore.getState().board.names),
+                    ...entry
+                  })
+                }
+              >
+                <span className="truncate">{entry.label}</span>
+                <span className="ml-auto shrink-0 text-2xs text-muted-foreground">
+                  {entry.hint}
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={() =>

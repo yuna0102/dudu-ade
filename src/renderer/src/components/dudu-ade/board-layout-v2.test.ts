@@ -245,6 +245,16 @@ describe('whether a rule was told', () => {
     expect(isLinkApplied(moved[0], names)).toBe(true)
   })
 
+  it('keeps a relay link applied when its window gets a name afterwards', () => {
+    const link = { id: 'l', from: 'a', to: 'b', rule: '지시' }
+    const made = { ...link, appliedFingerprint: linkFingerprint(link, { a: '지휘' }) }
+    const names = { a: '지휘', b: '작성' }
+    expect(isLinkApplied(made, names)).toBe(false)
+    expect(isLinkApplied(migrateLinkFingerprints([made], names)[0], names)).toBe(true)
+    const edited = migrateLinkFingerprints([{ ...made, rule: '다른 규칙' }], names)[0]
+    expect(isLinkApplied(edited, names)).toBe(false)
+  })
+
   it('forgets a key-based fingerprint whose rule has changed since', () => {
     const old = JSON.stringify(['keyA', 'keyB', '예전 규칙', true])
     const moved = migrateLinkFingerprints([{ ...link, appliedFingerprint: old }], names)

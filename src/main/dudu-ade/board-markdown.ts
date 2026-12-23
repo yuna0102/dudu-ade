@@ -33,7 +33,10 @@ function loadApproved(): Set<string> {
   }
 }
 
-async function walkMarkdown(root: string): Promise<RecentMarkdown[]> {
+/** Files the user picked, for other features that read beside them. */
+export const approvedMarkdownFiles = loadApproved
+
+export async function walkMarkdown(root: string): Promise<RecentMarkdown[]> {
   const found: RecentMarkdown[] = []
   let budget = WALK_FILE_LIMIT
   const visit = async (dir: string, depth: number): Promise<void> => {

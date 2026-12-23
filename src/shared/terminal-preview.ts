@@ -21,6 +21,8 @@ export type TerminalPreviewConnectResult = {
   replay: TerminalPreviewReplayChunk[]
   /** Snapshot acquisition overflowed twice; refresh without blanking the existing view. */
   resyncRequired?: boolean
+  /** The host cannot be reached right now; the terminal may be fine and the preview keeps trying. */
+  unreachable?: boolean
 }
 
 export type TerminalPreviewDataPayload =

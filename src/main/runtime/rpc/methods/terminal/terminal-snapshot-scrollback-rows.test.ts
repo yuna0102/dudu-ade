@@ -40,3 +40,16 @@ describe('subscribe snapshot of a WSL-moved pane', () => {
     ).toBe(1000)
   })
 })
+
+describe('subscribe snapshot of a board card', () => {
+  it('starts at the smaller row count it asked for and only steps down from there', async () => {
+    const small = historyRuntime(10)
+    expect(
+      (await serializeBudgetedMobileSnapshot(small, 'pty-1', undefined, 200))?.scrollbackRows
+    ).toBe(200)
+    const wide = historyRuntime(Math.floor(MOBILE_SNAPSHOT_BYTE_BUDGET / 150))
+    expect(
+      (await serializeBudgetedMobileSnapshot(wide, 'pty-1', undefined, 200))?.scrollbackRows
+    ).toBe(100)
+  })
+})

@@ -39,6 +39,8 @@ export function useBoardIdentity(args: {
   meta: Map<string, BoardTerminalMeta>
   providerIds: Record<string, string>
   loaded: boolean
+  /** False for a paired Mac's board: the files here describe this Mac's windows, so only recorded names count. */
+  ownFiles: boolean
 }): {
   identities: CardIdentity[]
   /** The saved layout file as it was when the app started; null when there is none. */
@@ -47,7 +49,7 @@ export function useBoardIdentity(args: {
   /** The saved layout has been read and applied, so saving can no longer lose it. */
   restored: boolean
 } {
-  const { terminals, meta, providerIds, loaded } = args
+  const { terminals, meta, providerIds, loaded, ownFiles } = args
   // undefined while the files are being read, null when there is none or it is unreadable.
   const [seed, setSeed] = useState<RestoreSeed | null | undefined>(undefined)
   const [saved, setSaved] = useState<{ seed: RestoreSeed | null; text: string | null }>({
@@ -61,6 +63,10 @@ export function useBoardIdentity(args: {
   const [namingOpen, setNamingOpen] = useState(false)
   const [restored, setRestored] = useState(false)
   useEffect(() => {
+    if (!ownFiles) {
+      setSeed(null)
+      return
+    }
     const shell = window.api.shell
     const read = async (load: (() => Promise<string | null>) | undefined): Promise<string | null> =>
       (await load?.().catch(() => null)) ?? null
@@ -76,10 +82,10 @@ export function useBoardIdentity(args: {
       setSaved({ seed: layout, text: layout ? layoutText : null })
       setSeed(chooseSeed(layout, restore))
     })
-  }, [])
+  }, [ownFiles])
   useEffect(() => {
     const read = window.api.shell.duduAdeDeskSessionNames
-    if (!read) {
+    if (!read || !ownFiles) {
       return
     }
     const refresh = (): void =>
@@ -89,7 +95,7 @@ export function useBoardIdentity(args: {
     refresh()
     const interval = setInterval(refresh, DESK_TABLE_REFRESH_MS)
     return () => clearInterval(interval)
-  }, [])
+  }, [ownFiles])
   const terminalModels = useDuduAdeStore((state) => state.terminalModels)
   const hasModels = Object.keys(terminalModels).length > 0
   useEffect(() => {
@@ -162,5 +168,10 @@ export function useBoardIdentity(args: {
     }
     setRestored(true)
   }, [board, identities, boardSeed, loaded, namingOpen])
-  return { identities, savedLayout: saved.seed, layoutText: saved.text, restored }
+  return {
+    identities,
+    savedLayout: saved.seed,
+    layoutText: saved.text,
+    restored: restored && ownFiles
+  }
 }

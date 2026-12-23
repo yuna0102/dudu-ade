@@ -1,3 +1,22 @@
+import type {
+  BrainFilingResult,
+  BrainTopic,
+  BrainTopicFile,
+  BrainTopicsResult
+} from '../../shared/dudu-ade-brain-topics'
+import type {
+  AiAccount,
+  ConnectionsStatus,
+  MacSetupStatus
+} from '../../shared/dudu-ade-connections'
+import type {
+  BrainAnswer,
+  BrainQuestion,
+  HandoffDoc,
+  TaskPlan,
+  TaskPlanRequest,
+  VoiceMeaning
+} from '../../shared/dudu-ade-task-plan'
 import type { SharedInstructionStatus } from '../../shared/dudu-ade-shared-instructions'
 import type { SkillSummary } from '../../shared/dudu-ade-skills'
 import type {
@@ -83,6 +102,8 @@ export type ShellApi = {
   /** A published page with the same name and content as this local copy; only a suggestion for the user to confirm. */
   duduAdeArtifactTwin?: (path: string) => Promise<{ artifactUrl: string; name: string } | null>
   /** Dudu ADE desktop only: the one-time board restore file's text; main reads one fixed path. */
+  /** Boards to make ready once, asked for in a file beside the app's data. */
+  duduAdeReadBoardSetup?: () => Promise<string | null>
   duduAdeReadBoardRestore?: () => Promise<string | null>
   duduAdeReadBoardLayout?: () => Promise<string | null>
   /** Saves the board layout text; main picks the file and keeps ten dated backups. */
@@ -112,6 +133,35 @@ export type ShellApi = {
   }) => Promise<BoardMarkdownWrite>
   duduAdeArtifactThumb?: (id: string) => Promise<string | null>
   duduAdeCaptureArtifactThumb?: (contentsId: number, id: string) => Promise<string | null>
+  /** This Mac's name, sleep setting, Tailscale and the other Macs on it. */
+  duduAdeMacSetup?: () => Promise<MacSetupStatus>
+  duduAdeOpenSleepSettings?: (laptop: boolean) => Promise<void>
+  duduAdeAiAccounts?: () => Promise<AiAccount[]>
+  /** Outside services per agent. Takes seconds: every service is asked whether it answers. */
+  duduAdeConnections?: () => Promise<ConnectionsStatus>
+  duduAdeConnectAntigravity?: (service: string) => Promise<boolean>
+  /** Gives every folder a connection only one folder had. */
+  duduAdeWidenConnection?: (args: { server: string; folder: string }) => Promise<boolean>
+  duduAdeHandoffDocs?: () => Promise<HandoffDoc[]>
+  /** Where and with whom a task should run; null when no plan could be made. */
+  duduAdePlanTask?: (request: TaskPlanRequest) => Promise<TaskPlan | null>
+  /** What a request in any language means; null when it could not be read. */
+  duduAdeUnderstandVoice?: (args: {
+    said: string
+    windows: { key: string; name: string }[]
+  }) => Promise<VoiceMeaning | null>
+  duduAdeCreateTaskFolder?: (name: string) => Promise<string | null>
+  duduAdeAskBrain?: (question: BrainQuestion) => Promise<BrainAnswer>
+  /** Subjects the files are about, read from their titles; `keep` are the names in use. */
+  duduAdeBrainTopics?: (args: {
+    files: BrainTopicFile[]
+    keep: string[]
+  }) => Promise<BrainTopicsResult>
+  /** Files up to FILING_BATCH documents under those subjects by what they say. */
+  duduAdeBrainFile?: (args: {
+    files: BrainTopicFile[]
+    topics: BrainTopic[]
+  }) => Promise<BrainFilingResult>
   duduAdeDesignBoard?: (description: string) => Promise<{ plan?: unknown; error?: string }>
   /** Korean one-line summary and category per installed skill (cached; the model is asked only for new ones). */
   duduAdeSkillSummaries?: () => Promise<Record<string, SkillSummary>>

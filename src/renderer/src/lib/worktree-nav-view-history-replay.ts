@@ -1,8 +1,19 @@
 import { useAppStore } from '@/store'
 import type { WorktreeNavHistoryViewEntry } from '@/store/slices/worktree-nav-history'
+import { useDuduAdeStore } from '@/components/dudu-ade/dudu-ade-store'
 
 // Replay via setActiveView: open*Page would mutate previousViewBefore* or duplicate history (navigateToIndex).
 export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): void {
+  if (typeof entry === 'object' && entry.kind === 'dudu-panel') {
+    useAppStore.getState().setActiveView('terminal')
+    const panels = useDuduAdeStore.getState()
+    if (entry.panel === 'agents') {
+      panels.openAgents(entry.agentsTab)
+    } else {
+      panels.openPanel(entry.panel)
+    }
+    return
+  }
   if (entry === 'automations' || entry === 'artifacts' || entry === 'skills') {
     useAppStore.getState().setActiveView(entry)
     return

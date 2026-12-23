@@ -6,6 +6,10 @@ import { registerAgentInstructionHandlers } from './agent-instructions'
 import { registerArtifactThumbHandlers } from './artifact-thumbs'
 import { registerBoardAiHandler } from './board-ai'
 import { registerSkillSummaryHandler } from './skill-summaries'
+import { registerBrainTopicHandlers } from './brain-topics'
+import { registerTaskAiHandlers } from './task-ai'
+import { registerConnectionHandlers } from './connections'
+import { registerMacSetupHandlers } from './mac-setup'
 import { registerAgentActivityHandler } from './agent-activity'
 import { registerCodeFileHandlers } from './code-files'
 import { registerGitGraphHandler } from './git-graph'
@@ -241,6 +245,10 @@ export function registerDuduAdeHandlers(getProjectRoots: () => string[] = () => 
   registerSkillSummaryHandler()
   registerAgentActivityHandler(readClaudePanes)
   registerAgentToolUsesHandler(readClaudePanes)
+  registerConnectionHandlers()
+  registerMacSetupHandlers()
+  registerTaskAiHandlers()
+  registerBrainTopicHandlers()
   registerGitBranchesHandler()
   registerGitGraphHandler()
   registerCodeFileHandlers(getProjectRoots)

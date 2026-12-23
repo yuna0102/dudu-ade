@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the preview's connect, replay and teardown share one effect. */
 import {
   TERMINAL_VIEWPORT_MAX_COLS,
   TERMINAL_VIEWPORT_MAX_ROWS
@@ -30,6 +31,12 @@ import {
 } from '../standalone-terminal/open-standalone-terminal'
 import type { TerminalPreviewDataPayload } from '../../../../shared/terminal-preview'
 import { terminalPreviewApiFor } from './terminal-preview-api'
+import type {
+  TerminalPreviewClient,
+  TerminalPreviewConnection
+} from './remote-runtime-terminal-preview-api'
+import { RemotePreviewStatus } from './RemotePreviewStatus'
+import { DUDU_ADE_COPY } from '../dudu-ade/dudu-ade-copy'
 
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import {
@@ -63,7 +70,8 @@ export function AgentTerminalPreview({
   replayRows = PREVIEW_SCROLLBACK_ROWS,
   scrollbackBufferRows = PREVIEW_SCROLLBACK_BUFFER_ROWS,
   focusOnConnect = true,
-  openLinksOnClick = false
+  openLinksOnClick = false,
+  onLinkLost
 }: {
   ptyId: string
   /** Host-input facts relayed with the card; null routes bytes by client OS. */
@@ -83,6 +91,8 @@ export function AgentTerminalPreview({
   focusOnConnect?: boolean
   /** Board cards open a web link on a plain click; panes keep Mod+click. */
   openLinksOnClick?: boolean
+  /** A paired Mac's link dropped, and with it any size this view had claimed there. */
+  onLinkLost?: () => void
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal | null>(null)
@@ -119,6 +129,10 @@ export function AgentTerminalPreview({
   const terminalMinimumContrastRatio = settings?.terminalMinimumContrastRatio
   // A null snapshot means the serializer cannot find the PTY; show unavailable instead of a blank terminal.
   const [ptyGone, setPtyGone] = useState(false)
+  const [connection, setConnection] = useState<TerminalPreviewConnection | null>(null)
+  const previewApiRef = useRef<TerminalPreviewClient | null>(null)
+  const [hasScreen, setHasScreen] = useState(false)
+  const onLinkLostRef = useRef(onLinkLost)
 
   // Refresh committed refs in layout before xterm’s next native keydown; passive effects can miss a newly relayed input profile.
   useLayoutEffect(() => {
@@ -128,7 +142,16 @@ export function AgentTerminalPreview({
     macOptionAsAltRef.current = macOptionAsAlt
     terminalInputRef.current = terminalInput
     onRequestCloseRef.current = onRequestClose
-  }, [settings, macOptionAsAlt, terminalInput, onRequestClose, linkSource, onBrowserForeground])
+    onLinkLostRef.current = onLinkLost
+  }, [
+    settings,
+    macOptionAsAlt,
+    terminalInput,
+    onRequestClose,
+    linkSource,
+    onBrowserForeground,
+    onLinkLost
+  ])
 
   useLayoutEffect(() => {
     claimPtyGridRef.current = claimPtyGrid
@@ -141,6 +164,8 @@ export function AgentTerminalPreview({
   // Font changes retain the replay-driven fit, grid claim and input-owner reset.
   useEffect(() => {
     setPtyGone(false)
+    setConnection(null)
+    setHasScreen(false)
     const container = containerRef.current
     if (!container) {
       return
@@ -150,6 +175,13 @@ export function AgentTerminalPreview({
     let terminal: Terminal | null = null
     let offData: (() => void) | null = null
     const previewApi = terminalPreviewApiFor(ptyId)
+    previewApiRef.current = previewApi
+    const offConnection = previewApi.onConnection?.((next) => {
+      setConnection(next)
+      if (next.state === 'recovering') {
+        onLinkLostRef.current?.()
+      }
+    })
     let linkDefaults: PreviewTerminalLinkHandler | undefined
     let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
     const sendInput = (data: string): boolean | Promise<boolean> => previewApi.input(ptyId, data)
@@ -189,6 +221,7 @@ export function AgentTerminalPreview({
 
     const gridClaim = createPreviewGridClaim({
       ptyId,
+      previewApi,
       container,
       getTerminal: () => terminal
     })
@@ -275,6 +308,7 @@ export function AgentTerminalPreview({
         }
         terminal = standalone.terminal
         terminalRef.current = terminal
+        setHasScreen(true)
         installLinks()
       } else if (replaceExisting) {
         // Why: keep the old frame visible during capture, then atomically replace it once the authoritative snapshot arrives.
@@ -344,6 +378,15 @@ export function AgentTerminalPreview({
       if (disposed) {
         return
       }
+      if (connection?.unreachable) {
+        // The link is down, not the terminal: keep the last frame and wait for the client's resync.
+        refreshInFlight = false
+        if (refreshAgain) {
+          refreshAgain = false
+          void setup(true)
+        }
+        return
+      }
       if (!connection?.snapshot) {
         refreshInFlight = false
         setPtyGone(true)
@@ -373,6 +416,7 @@ export function AgentTerminalPreview({
 
     return () => {
       disposed = true
+      offConnection?.()
       boxFit.dispose()
       if (retryTimer) {
         clearTimeout(retryTimer)
@@ -413,7 +457,7 @@ export function AgentTerminalPreview({
     <div
       data-agent-terminal-preview
       className={cn(
-        'relative h-[calc(100vh-140px)] w-full overflow-hidden bg-background p-1.5',
+        'relative flex h-[calc(100vh-140px)] w-full flex-col overflow-hidden bg-background p-1.5',
         className
       )}
       style={terminalTheme?.background ? { backgroundColor: terminalTheme.background } : undefined}
@@ -432,12 +476,29 @@ export function AgentTerminalPreview({
           {terminalPreviewUnavailableMessage({ ptyId })}
         </div>
       ) : null}
+      {/* In the flow, not over it: the user is asked to read the screen before deciding. */}
+      {connection && !ptyGone ? (
+        <RemotePreviewStatus
+          connection={connection}
+          onResolveHeld={(decision) => previewApiRef.current?.resolveHeldInput?.(decision)}
+          onDismissUnconfirmed={() => previewApiRef.current?.dismissUnconfirmedInput?.()}
+        />
+      ) : null}
       <div
         aria-hidden={ptyGone || undefined}
-        className={cn('flex h-full w-full items-end overflow-hidden', ptyGone && 'invisible')}
+        className={cn(
+          'flex min-h-0 w-full flex-1 items-end overflow-hidden transition-opacity motion-reduce:transition-none',
+          ptyGone && 'invisible',
+          connection?.state === 'recovering' && 'opacity-50'
+        )}
       >
         <div ref={containerRef} className="origin-bottom-left" />
       </div>
+      {connection?.state === 'recovering' && !hasScreen && !ptyGone ? (
+        <div className="absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-muted-foreground">
+          {DUDU_ADE_COPY.remoteFirstConnect}
+        </div>
+      ) : null}
     </div>
   )
 }
