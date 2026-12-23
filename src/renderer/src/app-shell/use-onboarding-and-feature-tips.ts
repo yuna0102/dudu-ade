@@ -49,6 +49,10 @@ export function useOnboardingAndFeatureTips() {
   )
 
   const applyStartupOnboardingState = useCallback((state: OnboardingState): void => {
+    if (state.closedAt === null) {
+      // Marking tips seen can lose to a late UI hydration, so block them for this session too.
+      suppressedByOnboardingThisSessionRef.current = true
+    }
     setOnboarding(withoutFirstRunFlow(state))
     setOnboardingLoaded(true)
   }, [])

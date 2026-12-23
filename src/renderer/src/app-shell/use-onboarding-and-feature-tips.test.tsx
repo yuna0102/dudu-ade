@@ -31,10 +31,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 let container: HTMLDivElement
 let root: Root
 
+let closedAt: number | null = 1
+
 function Gate(): JSX.Element | null {
   const gate = useOnboardingAndFeatureTips()
   if (gate.onboarding === null) {
-    gate.applyStartupOnboardingState({ ...getDefaultOnboardingState(), closedAt: 1 })
+    gate.applyStartupOnboardingState({ ...getDefaultOnboardingState(), closedAt })
   }
   return <output>{String(gate.chatUiHereCornerCardOpen)}</output>
 }
@@ -65,6 +67,7 @@ async function launch(
 }
 
 beforeEach(() => {
+  closedAt = 1
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.mocked(track).mockClear()
   telemetryMock.passThrough = false
@@ -223,4 +226,16 @@ describe('Chat UI launch tip holdout', () => {
       }
     }
   )
+})
+
+describe('Dudu ADE first run', () => {
+  it('opens no tip even when the seen marks are lost', async () => {
+    closedAt = null
+    Object.assign(window.api.onboarding, { update: vi.fn().mockResolvedValue(undefined) })
+    useAppStore.setState({ updateSettings: vi.fn(), setSetupGuideSidebarDismissed: vi.fn() })
+    await launch('treatment-center')
+    await act(async () => useAppStore.setState({ featureTipsSeenIds: [] }))
+    expect(useAppStore.getState().activeModal).toBe('none')
+    expect(container.querySelector('output')?.textContent).toBe('false')
+  })
 })
