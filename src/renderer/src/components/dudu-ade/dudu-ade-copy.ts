@@ -195,6 +195,7 @@ export const DUDU_ADE_COPY = {
   showHidden: '보드에서 뺀 터미널 다시 보기',
   categoryColor: '카테고리 색 바꾸기',
   renameArea: '이름 바꾸기',
+  renameTitle: '제목 바꾸기',
   changeAreaColor: '색 바꾸기',
   deleteArea: '삭제',
   customColor: '직접 입력',

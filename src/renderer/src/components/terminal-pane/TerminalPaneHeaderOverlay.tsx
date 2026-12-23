@@ -1,6 +1,6 @@
 import { ImeInput } from '@/lib/ime-text-field'
 import type { CSSProperties, RefObject } from 'react'
-import { MessageSquarePlus, SquareSplitVertical, SquareTerminal, X } from 'lucide-react'
+import { MessageSquarePlus, Pencil, SquareSplitVertical, SquareTerminal, X } from 'lucide-react'
 import type { ManagedPane, PaneManager } from '@/lib/pane-manager/pane-manager'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -208,6 +208,25 @@ export default function TerminalPaneHeaderOverlay({
                   </button>
                 ) : null}
                 <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
+                  {title || paneCount > 1 ? (
+                    <Button
+                      type="button"
+                      variant="pane-title"
+                      size="icon-xs"
+                      data-pane-rename-button=""
+                      aria-label={translate(
+                        'auto.components.terminal.pane.TerminalPane.cc5a2dc706',
+                        'Edit pane title: {{value0}}',
+                        { value0: title ?? '' }
+                      )}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onStartRename(pane.id)
+                      }}
+                    >
+                      <Pencil className="size-3" />
+                    </Button>
+                  ) : null}
                   {canContinueAgentSessionInNewSession && isActivePane ? (
                     <Tooltip>
                       <TooltipTrigger asChild>

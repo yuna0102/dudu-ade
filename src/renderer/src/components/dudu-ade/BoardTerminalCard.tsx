@@ -22,6 +22,7 @@ import { BoardChatLive, CHAT_RAIL_MIN_WIDTH } from './BoardChatLive'
 import type { BoardCardChange } from './use-board-card-drag'
 import { DUDU_ADE_COPY } from './dudu-ade-copy'
 import { useDuduAdeStore } from './dudu-ade-store'
+import { renameBoardWindow } from './rename-board-window'
 import { isStationaryClick } from './board-terminal-focus'
 import { BoardSurfaceToggle } from './BoardSurfaceToggle'
 import { AgentControls } from './AgentControls'
@@ -121,23 +122,8 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
 }): React.JSX.Element {
   const removeCard = useDuduAdeStore((s) => s.removeCard)
   const setCards = useDuduAdeStore((s) => s.setCards)
-  const updateBoard = useDuduAdeStore((s) => s.updateBoard)
   const closePanel = useDuduAdeStore((s) => s.closePanel)
   const savedName = useDuduAdeStore((s) => s.board.names?.[terminal.key])
-  const renameTerminal = (next: string | undefined): void => {
-    updateBoard((board) => {
-      const names = { ...board.names }
-      if (next) {
-        names[terminal.key] = next
-      } else {
-        delete names[terminal.key]
-      }
-      return { names }
-    })
-    if (!terminal.chat) {
-      useAppStore.getState().setTabCustomTitle(terminal.tabId, next ?? null)
-    }
-  }
   const live = terminal.ptyId !== null && terminal.connected
   const bodyRef = useRef<HTMLDivElement>(null)
   useUnscaledTerminalMouse(bodyRef)
@@ -187,7 +173,11 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
         )
       }
       title={
-        <EditableCardTitle value={savedName} fallback={displayTitle} onSave={renameTerminal} />
+        <EditableCardTitle
+          value={savedName}
+          fallback={displayTitle}
+          onSave={(next) => renameBoardWindow(terminal, next)}
+        />
       }
       subtitle={workspaceName}
       badges={

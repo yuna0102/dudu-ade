@@ -68,6 +68,7 @@ export function dropCard(board: BoardLayout, key: string): BoardLayout {
   const { [key]: _category, ...categoryOf } = board.categoryOf
   const { [key]: _panel, ...assetPanels } = board.assetPanels
   const { [key]: _name, ...names } = board.names ?? {}
+  const { [key]: _role, ...roles } = board.roles ?? {}
   const { [key]: _seen, ...seenAt } = board.seenAt ?? {}
   return {
     ...board,
@@ -77,21 +78,31 @@ export function dropCard(board: BoardLayout, key: string): BoardLayout {
     hiddenKeys: board.hiddenKeys.filter((hidden) => hidden !== key),
     links: board.links.filter((link) => link.from !== key && link.to !== key),
     ...(board.names ? { names } : {}),
+    ...(board.roles ? { roles } : {}),
     ...(board.seenAt ? { seenAt } : {})
   }
 }
 
+/** The name a window is found by: its role, even after the user renamed the card. */
+const roleOf = (board: BoardLayout, key: string): string | undefined =>
+  board.roles?.[key] ?? board.names?.[key]
+
+/** The user put this card somewhere or drew rules to it, so its place is worth more than a newer automatic one. */
+const isArranged = (board: BoardLayout, key: string): boolean =>
+  board.cards[key]?.placed === true ||
+  board.links.some((link) => link.from === key || link.to === key)
+
 /**
  * A window that came back under a new key takes the place of the old card with the same name: position,
  * size, pin, area, links, asset panel. Only an unambiguous name moves anything: one live window has it,
- * and one old key is the newest to carry it.
+ * and one old key is the newest to carry it, counting cards the user arranged first.
  */
 export function adoptByName(
   board: BoardLayout,
   live: readonly CardIdentity[],
   now: number
 ): BoardLayout {
-  const liveKeys = new Set(live.map((card) => card.key))
+  const liveByKey = new Map(live.map((card) => [card.key, card]))
   const liveCount = new Map<string, number>()
   for (const card of live) {
     if (card.name) {
@@ -100,21 +111,32 @@ export function adoptByName(
   }
   let next = board
   for (const card of live) {
-    // A recorded name means the card was here before; only a new key may take an old place.
-    // A desk name still may on a card nobody placed: its first recorded name was a title, not its role.
-    const recorded = next.names?.[card.key]
-    const corrected =
-      card.fromDesk === true && recorded !== card.name && !next.cards[card.key]?.placed
-    if (!card.name || (recorded !== undefined && !corrected) || liveCount.get(card.name) !== 1) {
+    // A recorded card nobody placed may still take the old place: it first showed up while the old window was open.
+    const recorded = roleOf(next, card.key)
+    const mayMove =
+      recorded === undefined ||
+      (!next.cards[card.key]?.placed && (recorded === card.name || card.fromDesk === true))
+    if (!card.name || !mayMove || liveCount.get(card.name) !== 1) {
       continue
     }
-    const names = next.names ?? {}
-    const old = Object.keys(names).filter(
-      (key) => names[key] === card.name && !liveKeys.has(key) && key in next.cards
+    const current = next
+    // A tab reused for something else keeps its old role on record; the desk knows who really has the role.
+    const isFree = (key: string): boolean => {
+      const holder = liveByKey.get(key)
+      return !holder || (card.fromDesk === true && holder.name !== card.name)
+    }
+    const old = Object.keys(current.names ?? {}).filter(
+      (key) =>
+        key !== card.key &&
+        roleOf(current, key) === card.name &&
+        key in current.cards &&
+        isFree(key)
     )
-    const seen = (key: string): number => next.seenAt?.[key] ?? 0
-    const newest = Math.max(...old.map(seen))
-    const best = old.filter((key) => seen(key) === newest)
+    const arranged = old.filter((key) => isArranged(current, key))
+    const candidates = arranged.length > 0 ? arranged : old
+    const seen = (key: string): number => current.seenAt?.[key] ?? 0
+    const newest = Math.max(...candidates.map(seen))
+    const best = candidates.filter((key) => seen(key) === newest)
     if (old.length === 0 || best.length !== 1) {
       continue
     }
@@ -134,7 +156,7 @@ export function adoptByName(
     }
     next = {
       ...next,
-      names: { ...next.names, [card.key]: card.name },
+      names: next.roles?.[card.key] ? next.names : { ...next.names, [card.key]: card.name },
       seenAt: { ...next.seenAt, [card.key]: now }
     }
   }
@@ -159,7 +181,9 @@ export function recordIdentities(
     }
     const other = otherNames[card.key]
     // A window brought from another board keeps the role name it has there, not its tab's name.
-    if (
+    if (board.roles?.[card.key]) {
+      // The user named this card; only the user changes it.
+    } else if (
       other &&
       !card.fromDesk &&
       names?.[card.key] !== other &&

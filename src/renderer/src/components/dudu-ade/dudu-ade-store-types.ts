@@ -97,6 +97,8 @@ export type DuduAdeState = {
   updateBoard: (update: (board: BoardLayout) => Partial<BoardLayout>) => void
   /** Every board: a card keeps its place under a new key. */
   carryCard: (from: string, to: string) => void
+  /** The user's own name for a window on every board that has it; undefined gives back the role name. */
+  renameCard: (key: string, title: string | undefined) => void
   setViewport: (viewport: BoardViewport) => void
   setCard: (key: string, geometry: BoardCardGeometry) => void
   setCards: (cards: Record<string, BoardCardGeometry>) => void

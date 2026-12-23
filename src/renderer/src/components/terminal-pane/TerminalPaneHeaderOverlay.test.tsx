@@ -250,6 +250,14 @@ describe('TerminalPaneHeaderOverlay', () => {
     expect(onRemoveTitle).not.toHaveBeenCalled()
   })
 
+  it('offers the pencil on every split pane, and on a single pane only once it has a title', () => {
+    const count = ({ container }: { container: HTMLElement }): number =>
+      container.querySelectorAll('[data-pane-rename-button]').length
+    expect(count(renderOverlay({ paneTitles: {} }))).toBe(2)
+    expect(count(renderOverlay({ paneTitles: {}, paneCount: 1 }))).toBe(0)
+    expect(count(renderOverlay({ paneTitles: { 1: 'QA' }, paneCount: 1 }))).toBe(1)
+  })
+
   it('keeps split and close-pane controls available for untitled split pane headers', () => {
     const { container, onClosePane } = renderOverlay({
       paneTitles: { 1: '', 2: '' }

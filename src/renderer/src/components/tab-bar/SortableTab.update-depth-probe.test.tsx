@@ -175,6 +175,12 @@ describe('SortableTab update-depth probe', () => {
     expect(renderCount).toBeLessThan(20)
   })
 
+  it('opens the name editor from the pencil, whatever agent runs in the tab', () => {
+    const { container } = render(<Harness tab={makeTab({ launchAgent: 'antigravity' })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Rename tab Terminal 1' }))
+    expect(container.querySelector('[data-tab-rename-input]')).not.toBeNull()
+  })
+
   // Address rename requests to one tab instead of broadcasting two store-driven renders to every tab.
   it('re-renders only the targeted tab, once, per rename request', () => {
     render(
