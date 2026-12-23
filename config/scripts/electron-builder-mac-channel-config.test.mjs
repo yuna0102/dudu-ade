@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const require = createRequire(import.meta.url)
 const electronBuilderConfig = require('../electron-builder.config.cjs')
@@ -12,7 +12,9 @@ const MUTABLE_BUILD_ENV = [
   'ORCA_HOURLY_BUILD_VERSION',
   'ORCA_DAILY_BUILD_VERSION',
   'ORCA_ADHOC_BUILD_VERSION',
-  'ORCA_LOCAL_BUILD_VERSION'
+  'ORCA_LOCAL_BUILD_VERSION',
+  'CSC_LINK',
+  'CSC_NAME'
 ]
 
 /** Re-requires the config under a temporary env, then restores env and module cache. */
@@ -63,6 +65,24 @@ describe('electron-builder mac channel config', () => {
       expect(config.mac.notarize).toBe(true)
     })
     expect(electronBuilderConfig.mac.notarize).toBe(false)
+  })
+
+  // An unsealed bundle is reported as "damaged" once downloaded.
+  it('ad-hoc signs local builds only when no certificate is available', () => {
+    // An empty PATH hides `security`, so the result does not depend on this machine's keychain.
+    vi.stubEnv('PATH', '')
+    try {
+      withEnv({}, (config) => {
+        expect(config.mac.identity).toBe('-')
+      })
+      for (const key of ['CSC_NAME', 'CSC_LINK', 'ORCA_MAC_RELEASE']) {
+        withEnv({ [key]: '1' }, (config) => {
+          expect(config.mac.identity).toBeUndefined()
+        })
+      }
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   // Twenty-four hourly releases would evict stable/RC from main repo’s ten-entry feed.

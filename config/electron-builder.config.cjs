@@ -589,6 +589,8 @@ module.exports = {
     entitlements: 'resources/build/entitlements.mac.plist',
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
     ...(isMacRelease ? { sign: resolve(__dirname, 'scripts/sign-mac-app.mjs') } : {}),
+    // Without a certificate electron-builder skips signing, and macOS calls the downloaded app "damaged".
+    ...(usesLocalAdhocSigning() ? { identity: '-' } : {}),
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
       ...orcadTemplateMacSignIgnore,
@@ -868,6 +870,15 @@ function codesignArgs(identity, targetPath) {
   }
   args.push(targetPath)
   return args
+}
+
+function usesLocalAdhocSigning() {
+  return (
+    !isMacRelease &&
+    !process.env.CSC_LINK &&
+    !process.env.CSC_NAME &&
+    !findInstalledMacSigningIdentity()
+  )
 }
 
 function findInstalledMacSigningIdentity(keychainFile) {
