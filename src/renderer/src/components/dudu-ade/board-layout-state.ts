@@ -123,6 +123,8 @@ export type BoardLayout = {
   autoPush?: boolean
   /** Card key to window name, so a window reopened under a new key takes its old place back. */
   names?: Record<string, string>
+  /** The role a window had before the user renamed its card; it still finds its place by this one. */
+  roles?: Record<string, string>
   /** When each card key was last seen alive (ms); decides which old key is newest and when an unnamed one is dropped. */
   seenAt?: Record<string, number>
   /** The restore file whose values were applied to this board, and what of it is already done. */
