@@ -101,7 +101,7 @@ export function BoardCardFrame({
           </Button>
           {icon}
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <span className="truncate text-xs font-medium">{title}</span>
+            <div className="flex min-w-0 items-center text-xs font-medium">{title}</div>
             {subtitle ? (
               <span className="truncate font-mono text-3xs text-muted-foreground">{subtitle}</span>
             ) : null}

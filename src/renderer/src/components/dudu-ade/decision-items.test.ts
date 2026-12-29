@@ -38,3 +38,20 @@ describe('decisionItems', () => {
     ])
   })
 })
+
+describe('decisionItems finished windows', () => {
+  it('names the finished request and its result, falling back to the plain notice', () => {
+    const items = decisionItems(
+      [terminal('a'), terminal('b')],
+      new Map([
+        ['a', { ...meta('done', true), prompt: '로그인 버튼 고치기', reply: '버튼을 고쳤습니다' }],
+        ['b', meta('done', true)]
+      ]),
+      undefined
+    )
+    expect(items.map((i) => [i.reason, i.detail])).toEqual([
+      ['끝난 일: 로그인 버튼 고치기', '결과: 버튼을 고쳤습니다'],
+      ['끝났습니다. 결과를 확인해 주세요', undefined]
+    ])
+  })
+})

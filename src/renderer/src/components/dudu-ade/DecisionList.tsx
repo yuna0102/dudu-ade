@@ -60,6 +60,11 @@ export function DecisionList({
                     <span className="block truncate text-2xs text-muted-foreground">
                       {item.reason}
                     </span>
+                    {item.detail && (
+                      <span className="line-clamp-2 text-2xs text-muted-foreground/80">
+                        {item.detail}
+                      </span>
+                    )}
                   </span>
                 </button>
                 <button

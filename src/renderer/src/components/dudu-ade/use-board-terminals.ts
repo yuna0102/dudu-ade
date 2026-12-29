@@ -74,6 +74,20 @@ export type BoardTerminalMeta = {
   tabFound: boolean
   /** The window finished (or rang) and was not looked at; read through the app's own unread markers. */
   unread?: boolean
+  /** The request the agent last worked on, one line; empty when no hook reported it. */
+  prompt?: string
+  /** The agent's last finished reply, one line; empty when no hook reported it. */
+  reply?: string
+}
+
+// Hook text can hold any character; keep the row separators out and cap the length for a one-line card.
+const oneLine = (text: string | undefined, max: number): string => {
+  const flat = (text ?? '')
+    .replaceAll('\u0001', ' ')
+    .replaceAll('\u0002', ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
 }
 
 /** Tab status and name per terminal, read as one string so unrelated store updates do not repaint the board. */
@@ -120,19 +134,26 @@ export function useBoardTerminalMeta(
           unreadTerminalTabs: s.unreadTerminalTabs,
           unreadAgentCompletionPanes: s.unreadAgentCompletionPanes
         })
-        return `${terminal.key}\u00011\u0001${status}\u0001${tab.customTitle ?? ''}\u0001${unread ? 1 : 0}`
+        const entry = s.agentStatusByPaneKey?.[paneKey]
+        const prompt = oneLine(entry?.prompt, 80)
+        const reply = entry?.lastAssistantMessageIsToolOutput
+          ? oneLine(entry?.lastCompletedAssistantMessage, 160)
+          : oneLine(entry?.lastAssistantMessage || entry?.lastCompletedAssistantMessage, 160)
+        return `${terminal.key}\u00011\u0001${status}\u0001${tab.customTitle ?? ''}\u0001${unread ? 1 : 0}\u0001${prompt}\u0001${reply}`
       })
       .join('\u0002')
   )
   return useMemo(() => {
     const meta = new Map<string, BoardTerminalMeta>()
     for (const row of encoded ? encoded.split('\u0002') : []) {
-      const [key, found, status, tabName, unread] = row.split('\u0001')
+      const [key, found, status, tabName, unread, prompt, reply] = row.split('\u0001')
       meta.set(key, {
         status: (status || undefined) as TerminalTabActivityStatus | undefined,
         tabName: tabName || null,
         tabFound: found === '1',
-        unread: unread === '1'
+        unread: unread === '1',
+        prompt: prompt || undefined,
+        reply: reply || undefined
       })
     }
     return meta

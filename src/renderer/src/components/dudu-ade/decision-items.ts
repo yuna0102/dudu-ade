@@ -11,6 +11,8 @@ export type DecisionItem = {
   cardKey: string
   level: 'high' | 'medium' | 'low'
   reason: string
+  /** Second line: what the window answered, so the user knows what to check without opening it. */
+  detail?: string
 }
 
 const RANK = { high: 0, medium: 1, low: 2 }
@@ -49,7 +51,8 @@ export function decisionItems(
         key: `${terminal.key}:unread`,
         cardKey: terminal.key,
         level: 'low',
-        reason: '끝났습니다. 결과를 확인해 주세요'
+        reason: info.prompt ? `끝난 일: ${info.prompt}` : '끝났습니다. 결과를 확인해 주세요',
+        ...(info.reply ? { detail: `결과: ${info.reply}` } : {})
       })
     }
   }

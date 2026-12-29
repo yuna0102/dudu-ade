@@ -33,11 +33,15 @@ export function useBoardCardDrag(args: {
     event.preventDefault()
     event.stopPropagation()
     const target = event.currentTarget as HTMLElement
-    target.setPointerCapture(event.pointerId)
+    const pointerId = event.pointerId
     const origin = { x: event.clientX, y: event.clientY }
     const base = args.geometry
     const zoom = args.zoom
     const onMove = (move: PointerEvent): void => {
+      // Capture only once the pointer moves: capturing on press sends clicks and double-clicks to the header instead of the title.
+      if (!target.hasPointerCapture(pointerId)) {
+        target.setPointerCapture(pointerId)
+      }
       const dx = (move.clientX - origin.x) / zoom
       const dy = (move.clientY - origin.y) / zoom
       const next =
