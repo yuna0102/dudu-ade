@@ -20,6 +20,7 @@ import { joinCutAssetLinks } from './board-artifact-repair'
 import { EMPTY_ASSET_PANEL, addPanelAssets, removePanelAsset } from './board-asset-panels'
 import { rekeyBoardCard } from './board-links'
 import { BOARD_HOST_STORAGE_KEY, isBoardHostId, type BoardHostId } from './board-host'
+import { withCardName } from './board-card-name'
 import { boardsStorageKey, loadBoardWorkspaces } from './board-workspaces-storage'
 import { readPersistedJson, writePersistedJsonSoon } from './dudu-ade-persistence'
 import type { AssetDockState, CollectedAsset, DuduAdeState } from './dudu-ade-store-types'
@@ -231,6 +232,14 @@ export const useDuduAdeStore = create<DuduAdeState>()((set, get) => ({
       const workspaces = persistWorkspaces(state, {
         ...state.workspaces,
         boards: state.workspaces.boards.map((board) => rekeyBoardCard(board, from, to))
+      })
+      return { workspaces, board: activeBoard(workspaces) }
+    }),
+  renameCard: (key, title) =>
+    set((state) => {
+      const workspaces = persistWorkspaces(state, {
+        ...state.workspaces,
+        boards: state.workspaces.boards.map((board) => withCardName(board, key, title))
       })
       return { workspaces, board: activeBoard(workspaces) }
     }),

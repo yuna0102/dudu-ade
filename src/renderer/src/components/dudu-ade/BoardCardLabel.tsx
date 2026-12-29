@@ -2,34 +2,16 @@ import { MessageSquare, SquareTerminal } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
 import type { WorktreeStatus } from '@/lib/worktree-status'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { renameStructuredChatTab } from '@/runtime/structured-chat-rename'
-import { useAppStore } from '@/store'
 import type { TerminalAgentModel } from '../../../../shared/dudu-ade-terminal-models'
-import { cardHostTarget } from './board-host'
 import { CARD_LABEL_HEIGHT } from './board-card-label'
 import type { BoardTerminal } from './board-terminal-listing'
 import { AgentStatusChip, ModelBadge } from './BoardAgentBadges'
+import { renameBoardWindow } from './rename-board-window'
+import { RenameTitleButton } from './RenameTitleButton'
 
 const DOUBLE_CLICK_MS = 220
 
-function renameCard(terminal: BoardTerminal, title: string): void {
-  if (terminal.chat) {
-    const tab = useAppStore
-      .getState()
-      .unifiedTabsByWorktree[terminal.worktreeId]?.find((entry) => entry.id === terminal.tabId)
-    if (tab) {
-      void renameStructuredChatTab(useAppStore.getState, tab, title, undefined, () => undefined)
-    }
-    return
-  }
-  void callRuntimeRpc(cardHostTarget(terminal), 'terminal.setPaneTitle', {
-    terminal: terminal.handle,
-    title
-  }).catch(() => undefined)
-}
-
-/** Chip above a card that stays readable when zoomed out: click goes to the card, double click renames. */
+/** Chip above a card that stays readable when zoomed out: click goes to the card, the pencil or a double click renames. */
 export function BoardCardLabel({
   terminal,
   title,
@@ -84,12 +66,15 @@ export function BoardCardLabel({
             const next = event.currentTarget.value.trim()
             setEditing(false)
             if (next && next !== title) {
-              renameCard(terminal, next)
+              renameBoardWindow(terminal, next)
             }
           }}
         />
       ) : (
-        <span className="min-w-0 truncate">{title}</span>
+        <>
+          <span className="min-w-0 truncate">{title}</span>
+          <RenameTitleButton onRename={() => setEditing(true)} />
+        </>
       )}
       <ModelBadge model={model} />
       <AgentStatusChip status={status} unread={unread} />
