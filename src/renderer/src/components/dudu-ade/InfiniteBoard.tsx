@@ -67,6 +67,8 @@ import { useBoardAutoLayout } from './use-board-auto-layout'
 import { useBoardTerminalFocus } from './use-board-terminal-focus'
 import { BoardLinksLayer } from './BoardLinksLayer'
 import { BoardCards } from './BoardCards'
+import type { BoardTerminal } from './board-terminal-listing'
+import { folderLabel, useTerminalFolders } from './terminal-folder'
 
 const GRID_DOT_SPACING = 24
 const HIGHLIGHT_MS = 1800
@@ -167,6 +169,14 @@ export function InfiniteBoard(): React.JSX.Element {
       worktreeId,
     [worktreesByRepo]
   )
+
+  const folders = useTerminalFolders(terminals, terminalModels)
+  const folderName = (terminal: BoardTerminal): string =>
+    folderLabel(
+      folders[terminal.key],
+      terminal.worktreePath,
+      workspaceName(terminal.worktreeId, terminal.worktreePath)
+    )
 
   const terminalsByKey = useMemo(
     () => new Map(terminals.map((terminal) => [terminal.key, terminal])),
@@ -527,7 +537,8 @@ export function InfiniteBoard(): React.JSX.Element {
                   terminalModels={terminalModels}
                   highlightKey={highlightKey}
                   zoom={viewport.zoom}
-                  workspaceName={workspaceName}
+                  folderName={folderName}
+                  folders={folders}
                   onCommitCard={onCommitCard}
                   onStartLink={onStartLink}
                   focusedKey={focusedKey}
@@ -571,7 +582,7 @@ export function InfiniteBoard(): React.JSX.Element {
               offBoardTerminals={offBoardTerminals.map((terminal) => ({
                 key: terminal.key,
                 title: cardDisplayTitle(terminal, board.names),
-                workspace: workspaceName(terminal.worktreeId, terminal.worktreePath)
+                workspace: folderName(terminal)
               }))}
               workspaces={workspaces}
               workspaceFilter={workspaceFilter}

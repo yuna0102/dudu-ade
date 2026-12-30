@@ -15,6 +15,7 @@ export function BoardCardFrame({
   icon,
   title,
   subtitle,
+  subtitleHint,
   badges,
   actions,
   highlighted = false,
@@ -31,6 +32,7 @@ export function BoardCardFrame({
   icon?: React.ReactNode
   title: React.ReactNode
   subtitle?: string
+  subtitleHint?: string
   badges?: React.ReactNode
   actions?: React.ReactNode
   highlighted?: boolean
@@ -103,7 +105,12 @@ export function BoardCardFrame({
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
             <span className="truncate text-xs font-medium">{title}</span>
             {subtitle ? (
-              <span className="truncate font-mono text-3xs text-muted-foreground">{subtitle}</span>
+              <span
+                className="truncate font-mono text-3xs text-muted-foreground"
+                title={subtitleHint}
+              >
+                {subtitle}
+              </span>
             ) : null}
           </div>
           {badges}

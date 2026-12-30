@@ -19,6 +19,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
 import type { TerminalAgentModel } from '../../shared/dudu-ade-terminal-models'
+import { resolveProcessCwd } from '../providers/process-cwd'
 import { recentTerminalHandoffs, recordTerminalHandoff } from './terminal-handoffs'
 import { registerBoardMarkdownHandlers } from './board-markdown'
 import { registerBoardRestoreHandler } from './board-restore'
@@ -203,6 +204,7 @@ export async function readTerminalAgentModels(): Promise<Record<string, Terminal
     : null
   await Promise.all(
     panes.map(async ({ pid, command, agent, paneKey, configDir }) => {
+      const cwd = await resolveProcessCwd(pid)
       if (agent === 'claude') {
         const model = (await sessionLogModel(configDir, pid)) ?? modelFlagFromCommand(command)
         const sessionId = await sessionIdOf(configDir, pid)
@@ -214,7 +216,8 @@ export async function readTerminalAgentModels(): Promise<Record<string, Terminal
           agent,
           ...(sessionId ? { sessionId } : {}),
           ...(resumeId ? { resumeId } : {}),
-          ...(name ? { name } : {})
+          ...(name ? { name } : {}),
+          ...(cwd ? { cwd } : {})
         }
         return
       }
@@ -230,7 +233,8 @@ export async function readTerminalAgentModels(): Promise<Record<string, Terminal
         model: flagModel ?? fallbackModel,
         effort: effortFromCommand(command),
         agent,
-        ...(resumeId ? { resumeId } : {})
+        ...(resumeId ? { resumeId } : {}),
+        ...(cwd ? { cwd } : {})
       }
     })
   )

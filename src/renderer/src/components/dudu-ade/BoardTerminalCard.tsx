@@ -92,7 +92,8 @@ export function cardDisplayTitle(
 
 export const BoardTerminalCard = memo(function BoardTerminalCard({
   terminal,
-  workspaceName,
+  folderName,
+  folderPath,
   geometry,
   zoom,
   status,
@@ -107,7 +108,8 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
   onScreen
 }: {
   terminal: BoardTerminal
-  workspaceName: string
+  folderName: string
+  folderPath: string
   geometry: BoardCardGeometry
   zoom: number
   status: WorktreeStatus | undefined
@@ -209,7 +211,8 @@ export const BoardTerminalCard = memo(function BoardTerminalCard({
       title={
         <EditableCardTitle value={savedName} fallback={displayTitle} onSave={renameTerminal} />
       }
-      subtitle={workspaceName}
+      subtitle={folderName}
+      subtitleHint={folderPath}
       badges={
         <div className="flex shrink-0 items-center gap-1">
           <ModelChip terminal={terminal} model={model} />

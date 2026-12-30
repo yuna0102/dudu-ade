@@ -14,6 +14,8 @@ export type TerminalAgentModel = {
   resumeId?: string
   /** The name given on the command line (`claude -n <name>`); a title cannot overwrite it. */
   name?: string
+  /** The folder the agent runs in, which can differ from the workspace its window was opened in. */
+  cwd?: string
 }
 
 /** One selectable model discovered from an agent CLI (e.g. `agy models`). */

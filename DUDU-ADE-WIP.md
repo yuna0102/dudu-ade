@@ -381,3 +381,10 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 ## 1230 오후: v2.2.2 말하는 글자를 또렷한 글자로
 
 - 시안 5가지 중 1번을 사용자가 고름(시안보다 작게). 점으로 쓰던 글자(`voice-words.ts`)를 없애고 `VoiceCaption.tsx` 가 32px 굵은 글자로 보여 줌. 새 단어만 떠오르고 최근 세 줄만 남음
+
+## 1230 저녁: v2.2.3 카드에 지금 폴더 표시
+
+- 카드 이름 옆 글자가 터미널을 처음 만든 작업 공간 이름이라, 다른 폴더로 옮겨도 그대로였음. 지금 폴더를 보여 주고 마우스를 올리면 전체 경로가 나옴(`terminal-folder.ts`)
+- 셸이 알려 주는 폴더는 프롬프트가 뜰 때만 바뀌어 `cd 폴더 && claude` 에서는 예전 값임. AI가 켜진 창은 AI 프로세스의 폴더를 먼저 씀(`terminal-agent-models.ts` 의 `cwd`)
+- 영역 묶음과 작업 공간 필터는 그대로 처음 작업 공간 기준. 다른 맥의 터미널은 AI가 켜진 창이 아니면 작업 공간 이름이 나옴
+- 시험: `tests/e2e/dudu-ade-card-folder.spec.ts`

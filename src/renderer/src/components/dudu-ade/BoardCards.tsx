@@ -27,7 +27,8 @@ export function BoardCards({
   terminalModels,
   highlightKey,
   zoom,
-  workspaceName,
+  folderName,
+  folders,
   onCommitCard,
   onStartLink,
   focusedKey,
@@ -45,7 +46,9 @@ export function BoardCards({
   terminalModels: Record<string, TerminalAgentModel>
   highlightKey: string | null
   zoom: number
-  workspaceName: (worktreeId: string, worktreePath: string) => string
+  folderName: (terminal: BoardTerminal) => string
+  /** Full paths by card key, for the tooltip. */
+  folders: Readonly<Record<string, string>>
   onCommitCard: (key: string, geometry: BoardCardGeometry, change: BoardCardChange) => void
   onStartLink: (key: string, event: React.PointerEvent) => void
   focusedKey: string | null
@@ -76,7 +79,8 @@ export function BoardCards({
             <BoardTerminalCard
               key={key}
               terminal={terminal}
-              workspaceName={workspaceName(terminal.worktreeId, terminal.worktreePath)}
+              folderName={folderName(terminal)}
+              folderPath={folders[key] ?? terminal.worktreePath}
               geometry={geometry}
               zoom={zoom}
               status={meta.get(key)?.status}
