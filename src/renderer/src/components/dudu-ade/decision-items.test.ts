@@ -37,4 +37,15 @@ describe('decisionItems', () => {
       ['a', 'low']
     ])
   })
+
+  it('says what a finished window did instead of only that it finished', () => {
+    const note = '숙소 후보 5곳을 비교표로 정리했습니다. 추천은 1번입니다.'
+    const [item] = decisionItems(
+      [terminal('a')],
+      new Map([['a', { ...meta('done', true), note }]]),
+      undefined
+    )
+    expect(item.reason).toBe('완료: 숙소 후보 5곳을 비교표로 정리했습니다.')
+    expect(item.detail).toBe('추천은 1번입니다.')
+  })
 })

@@ -120,7 +120,14 @@ function WindowRow({
           ) : null}
         </span>
         {row.reason ? (
-          <span className="pr-5 text-2xs text-muted-foreground">{row.reason}</span>
+          <span
+            className={cn(
+              'pr-5 text-2xs break-words',
+              section === 'check' ? 'text-foreground' : 'text-muted-foreground'
+            )}
+          >
+            {row.reason}
+          </span>
         ) : null}
         {row.detail ? (
           <span

@@ -37,6 +37,10 @@ export function BoardCardLabel({
       style={{ height: CARD_LABEL_HEIGHT }}
       onClick={() => {
         // Wait out a possible double click, or renaming would also fly to the card.
+        // The first click's wait goes too: it would zoom in and take the text field away.
+        if (clickTimer.current) {
+          clearTimeout(clickTimer.current)
+        }
         clickTimer.current = setTimeout(onActivate, DOUBLE_CLICK_MS)
       }}
       onDoubleClick={() => {

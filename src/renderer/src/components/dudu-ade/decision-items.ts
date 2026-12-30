@@ -1,6 +1,7 @@
 import type { BoardLink } from './board-layout-state'
 import { isLinkApplied } from './board-link-rule'
 import type { BoardTerminal } from './board-terminal-listing'
+import { doneLine } from './done-line'
 import { headOf, validRelay, type BoardRelay } from './relay'
 import { evidenceItems } from './relay-evidence'
 import type { BoardTerminalMeta } from './use-board-terminals'
@@ -62,12 +63,13 @@ export function decisionItems(
         detail: info.note
       })
     } else if (info?.unread && info.status !== 'working') {
+      const { done, rest } = doneLine(info.note)
       items.push({
         key: `${terminal.key}:unread:${info.since ?? ''}`,
         cardKey: terminal.key,
         level: 'low',
-        reason: '끝났습니다. 결과를 확인해 주세요',
-        detail: info.note
+        reason: done ? `완료: ${done}` : '끝났습니다. 결과를 확인해 주세요',
+        detail: rest
       })
     }
   }

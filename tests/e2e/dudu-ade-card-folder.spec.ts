@@ -71,5 +71,25 @@ test('a card shows the folder its window moved to', async ({ orcaPage: page }) =
     .toContain('오르카 헤드')
   await page.waitForTimeout(6_000)
   await expect(page.locator('[data-board-card-header]').first()).toContainText('오르카 헤드')
+
+  // Zoomed out, the label over the card is what gets the double click; the new name has to stay after Enter.
+  const label = page.locator('[data-board-label-key]').first()
+  await expect(async () => {
+    if (!(await label.isVisible())) {
+      await page.getByRole('button', { name: '축소' }).first().click()
+    }
+    await expect(label).toBeVisible({ timeout: 500 })
+  }).toPass({ timeout: 10_000 })
+  await label.dblclick({ position: { x: 40, y: 12 } })
+  await label.getByRole('textbox').fill('총괄')
+  await page.keyboard.press('Enter')
+  await expect(label).toContainText('총괄')
+  await page.waitForTimeout(6_000)
+  await expect(label).toContainText('총괄')
+  await page.reload()
+  await page.getByRole('button', { name: '보드', exact: true }).first().click({ timeout: 20_000 })
+  await expect(page.locator('[data-board-label-key]').first()).toContainText('총괄', {
+    timeout: 20_000
+  })
   await page.screenshot({ path: test.info().outputPath('renamed.png') })
 })
