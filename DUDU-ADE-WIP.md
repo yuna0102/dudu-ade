@@ -371,9 +371,13 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 ## 1230: v2.2.1 실시간 받아쓰기 한국어, 새 창 자리
 
 - **실시간 표시가 영어로 나오던 문제:** 정확한 한국어 인식기는 결과를 5초쯤 뒤에 몰아서 내고, 그 사이 영어 인식기의 추측이 보였음. 화면 표시용 빠른 한국어 인식기를 따로 붙임(`native/dudu-dictation/main.swift` 의 `live()`). 빠른 인식기는 틀리는 경우가 있어 최종 문장에는 쓰지 않음. 한 분석기에 같이 넣으면 둘 다 늦어지는 경우가 있어 분석기를 나눔
-- **말하는 글자가 뭉개지던 문제:** 점이 목소리에 맞춰 크게 흔들리고 늦게 자리를 잡아 읽을 수 없었음. 흔들림을 줄이고 빨리 모이게 함(`voice-words.ts`)
+- **말하는 글자가 뭉개지던 문제:** 점이 목소리에 맞춰 크게 흔들리고 늦게 자리를 잡아 읽을 수 없었음. 흔들림을 줄이고 빨리 모이게 함(당시 `voice-words.ts`, 아래 절에서 없앰)
 - **새 창 자리:** ⌘N 과 Voice 로 연 창은 이름과 하는 일이 가장 비슷한 터미널 옆 빈자리로 감. 비슷한 창이 없으면 같은 작업 공간의 창 옆. `windowBeside`(task-plan.ts), `placeBeside`(board-place-beside.ts)
 - **같이 고친 것:** 새로 연 창으로 이동할 때 "보드에 없습니다" 알림이 잘못 뜨던 문제(`InfiniteBoard.tsx`, 최대 2초 기다림)
 - **시험:** `tests/e2e/dudu-ade-place-beside.spec.ts`(가짜 AI). `dudu-ade-board-smoke.spec.ts` 는 2.2 의 첫 실행 안내창 때문에 실패하며 이번에 고치지 않음
 - **데모 음성 QA 방법:** 데모 실행 파일에 `--remote-debugging-port=9333 --disable-features=AudioServiceSandbox --use-fake-ui-for-media-stream --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<48kHz wav>` 를 붙여 켜면 음성 파일이 마이크로 들어감. 시작한 스크립트가 끝나면 앱도 닫히므로 백그라운드 작업으로 띄움. 이 상태의 데모는 실제 목소리를 듣지 않음
 - **확인하지 못한 것:** 사람이 직접 말한 마이크 소리, 영어로만 말할 때의 실시간 표시는 부정확(최종 문장은 정상)
+
+## 1230 오후: v2.2.2 말하는 글자를 또렷한 글자로
+
+- 시안 5가지 중 1번을 사용자가 고름(시안보다 작게). 점으로 쓰던 글자(`voice-words.ts`)를 없애고 `VoiceCaption.tsx` 가 32px 굵은 글자로 보여 줌. 새 단어만 떠오르고 최근 세 줄만 남음

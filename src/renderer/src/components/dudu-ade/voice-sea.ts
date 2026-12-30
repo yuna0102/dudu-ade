@@ -4,7 +4,6 @@ import { drawCrown } from './voice-crown'
 import { STEM, drawLabel, drawStems, type SeaWindow } from './voice-pin-draw'
 import { movePin, pinSpots, type PinSpot } from './voice-pins'
 import { COLS, ROWS, createWater } from './voice-water'
-import { createVoiceWords } from './voice-words'
 
 export type SeaMode = 'idle' | 'hear' | 'think' | 'say'
 export type { SeaWindow }
@@ -27,8 +26,6 @@ export type Sea = {
     level: number
     windows: readonly SeaWindow[]
     lit: readonly string[]
-    /** Being said now; empty lets the letters fall back into the water. */
-    words: string
   }) => void
   /** One drop in the water: a word heard or spoken. */
   drop: (strength: number) => void
@@ -51,7 +48,6 @@ export function createSea(canvas: HTMLCanvasElement, onPick: (key: string | 'sea
   let buoys: Buoy[] = []
   let pointer: { col: number; row: number } | null = null
   const crown = new Float32Array(48)
-  const words = createVoiceWords()
 
   const depthOf = (row: number): number => (row / (ROWS - 1)) ** 1.75
   const across = (col: number, depth: number): number =>
@@ -156,24 +152,16 @@ export function createSea(canvas: HTMLCanvasElement, onPick: (key: string | 'sea
       }))
       drawStems(ctx, pins, { x: w / 2, y: down(depthOf(MIDDLE.row)), time })
 
-      const written = words.draw(ctx, time, level)
       ctx.globalAlpha = 1
       ctx.globalCompositeOperation = 'source-over'
       buoys.forEach((buoy, index) => {
         buoy.width = drawLabel(ctx, pins[index])
       })
-      return (
-        written ||
-        mode !== 'idle' ||
-        lit.size > 0 ||
-        pointer !== null ||
-        speed.some((v) => v > 0.02)
-      )
+      return mode !== 'idle' || lit.size > 0 || pointer !== null || speed.some((v) => v > 0.02)
     },
     (w, h) => {
       size = { w, h }
       place()
-      words.resize(w, h, h * SHORE)
     },
     33
   )
@@ -270,7 +258,6 @@ export function createSea(canvas: HTMLCanvasElement, onPick: (key: string | 'sea
       mode = view.mode
       metered = view.level
       lit = new Set(view.lit)
-      words.say(view.words)
       if (view.windows !== windows) {
         windows = view.windows
         place()

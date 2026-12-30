@@ -292,18 +292,17 @@ export function VoicePanel(): React.JSX.Element {
       made.stop()
     }
   }, [])
-  const words = listen.listening || listen.finishing ? listen.partial : ''
   const seaMode: SeaMode = listen.listening ? 'hear' : listen.finishing ? 'think' : mode
   useEffect(
-    () => sea.current?.update({ mode: seaMode, level: listen.level, windows: drawn, lit, words }),
-    [seaMode, listen.level, drawn, lit, words]
+    () => sea.current?.update({ mode: seaMode, level: listen.level, windows: drawn, lit }),
+    [seaMode, listen.level, drawn, lit]
   )
   const openVoiceSettings = (): void => {
     const state = useAppStore.getState()
     state.openSettingsTarget({ pane: 'voice', repoId: null })
     state.openSettingsPage()
   }
-  const spoken = listen.listening ? listen.partial : heard
+  const spoken = listen.listening || listen.finishing ? listen.partial : heard
   const wordCount = listen.listening ? listen.partial.split(/\s+/).filter(Boolean).length : 0
   useEffect(() => {
     if (wordCount > 0) {

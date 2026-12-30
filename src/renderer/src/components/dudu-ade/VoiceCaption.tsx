@@ -1,3 +1,5 @@
+import { Fragment } from 'react'
+
 /** What is being heard or answered, large enough to read from a step away. */
 export function VoiceCaption({
   listening,
@@ -17,9 +19,21 @@ export function VoiceCaption({
     >
       {listening ? (
         <>
-          {/* The words themselves are written in the sea's dots. */}
-          <p className="sr-only">{spoken}</p>
-          {spoken ? null : (
+          {spoken ? (
+            // Three lines at most, the latest kept. A word that is already there stays still; only a new one rises.
+            <div className="flex max-h-[3lh] max-w-3xl flex-col justify-end overflow-hidden text-[2rem] leading-snug font-bold tracking-tight">
+              <p>
+                {spoken.split(/\s+/).map((word, index) => (
+                  <Fragment key={index}>
+                    {index > 0 ? ' ' : null}
+                    <span className="inline-block animate-in duration-300 fade-in slide-in-from-bottom-2 motion-reduce:animate-none">
+                      {word}
+                    </span>
+                  </Fragment>
+                ))}
+              </p>
+            </div>
+          ) : (
             <p className="text-lg text-muted-foreground">
               {ready ? '듣고 있습니다. 말씀해 주세요' : '마이크를 준비하고 있습니다'}
             </p>
