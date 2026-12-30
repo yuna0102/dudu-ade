@@ -80,7 +80,8 @@ function CommandBarBody(): React.JSX.Element {
       plan,
       files: attachments.files,
       terminal: planner.terminals.find((entry) => entry.key === plan.windowKey),
-      workspace: planner.workspaces.find((entry) => entry.id === planner.workspaceId)
+      workspace: planner.workspaces.find((entry) => entry.id === planner.workspaceId),
+      neighbors: planner.neighbors
     })
     setRunning(false)
     if (result.ok) {

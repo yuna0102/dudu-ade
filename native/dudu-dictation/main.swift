@@ -19,7 +19,10 @@ func fail(_ code: String) -> Never {
 
 typealias Part = (start: Double, text: AttributedString, final: Bool)
 
-/// What one language made of the sound so far. Both listen; the one surer of its words is shown.
+/// The quick listener for the user's own language; only for showing words while they are spoken.
+let quick = "quick"
+
+/// What each listener made of the sound so far. The language surer of its words is the answer.
 actor Transcript {
   private var done: [String: [(start: Double, text: String, sure: Double)]] = [:]
   private var open: [String: (text: String, sure: Double)] = [:]
@@ -49,15 +52,27 @@ actor Transcript {
     return words > 0 ? total / words : 0
   }
 
+  private func words(_ language: String) -> String {
+    (done[language, default: []].map(\.text) + [open[language]?.text ?? ""]).joined()
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// While speaking: the careful listener is seconds behind and English guesses at Korean sounds meanwhile,
+  /// so nothing is shown until the user's own language has words.
+  func live() -> String {
+    let own = [words(quick), words(main)].max { $0.count < $1.count } ?? ""
+    let foreign = own.unicodeScalars.contains { $0.properties.isAlphabetic && !$0.isASCII }
+    return own.isEmpty || foreign ? own : text()
+  }
+
   func text() -> String {
-    let languages = Set(done.keys).union(open.keys)
+    let languages = Set(done.keys).union(open.keys).subtracting([quick])
     // The user's own language wins unless the other is clearly surer.
     let best = languages.max { a, b in
       score(a) + (a == main ? 0.12 : 0) < score(b) + (b == main ? 0.12 : 0)
     }
     guard let best else { return "" }
-    let parts = done[best, default: []].map(\.text) + [open[best]?.text ?? ""]
-    return parts.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+    return words(best)
   }
 
   func debug() -> String {
@@ -81,7 +96,9 @@ func confidence(_ text: AttributedString) -> Double {
 func listen(_ locales: [Locale]) async throws {
   let main = locales[0].identifier
   let transcript = Transcript(main: main)
-  var heard: [(module: any SpeechModule, read: @Sendable () async throws -> Void)] = []
+  typealias Heard = (module: any SpeechModule, read: @Sendable () async throws -> Void)
+  var heard: [Heard] = []
+  var quickly: Heard?
   func read<Results: AsyncSequence & Sendable>(
     _ results: Results, _ name: String, _ part: @escaping @Sendable (Results.Element) -> Part
   ) -> @Sendable () async throws -> Void {
@@ -90,7 +107,7 @@ func listen(_ locales: [Locale]) async throws {
         let (start, words, final) = part(result)
         await transcript.add(
           name, start: start, text: String(words.characters), sure: confidence(words), final: final)
-        emit("partial", ["text": await transcript.text()])
+        emit("partial", ["text": await transcript.live()])
       }
     }
   }
@@ -115,6 +132,14 @@ func listen(_ locales: [Locale]) async throws {
         } catch { fail("language-download-failed") }
       }
       heard.append((module, read(module.results, name) { ($0.range.start.seconds, $0.text, $0.isFinal) }))
+      if index == 0 {
+        // Quick results get words wrong more often, so they are never the final text.
+        let live = SpeechTranscriber(
+          locale: locale, transcriptionOptions: [],
+          reportingOptions: [.volatileResults, .fastResults],
+          attributeOptions: [.transcriptionConfidence])
+        quickly = (live, read(live.results, quick) { ($0.range.start.seconds, $0.text, $0.isFinal) })
+      }
     } else if await has(DictationTranscriber.installedLocales) {
       // A second language is used only when macOS already has it; nothing is downloaded for it.
       let module = DictationTranscriber(
@@ -132,8 +157,19 @@ func listen(_ locales: [Locale]) async throws {
     let converter = AVAudioConverter(from: source, to: format)
   else { fail("audio-format") }
   let (input, feed) = AsyncStream<AnalyzerInput>.makeStream()
+  let (quickInput, quickFeed) = AsyncStream<AnalyzerInput>.makeStream()
 
   let readers = heard.map { entry in Task { try await entry.read() } }
+  // In one analyzer two listeners for the same language end up equally slow, so the quick one has its own.
+  // Without it dictation still works, only the words show late.
+  var quickAnalyzer: SpeechAnalyzer?
+  if let quickly, await quickly.module.availableCompatibleAudioFormats.contains(format) {
+    let own = SpeechAnalyzer(modules: [quickly.module])
+    if (try? await own.start(inputSequence: quickInput)) != nil {
+      quickAnalyzer = own
+      Task { try? await quickly.read() }
+    }
+  }
   let words = CommandLine.arguments.filter { $0.hasPrefix("--word=") }.map { String($0.dropFirst(7)) }
   if !words.isEmpty {
     let context = AnalysisContext()
@@ -166,8 +202,10 @@ func listen(_ locales: [Locale]) async throws {
         return given ? nil : frames
       }
       feed.yield(AnalyzerInput(buffer: out))
+      quickFeed.yield(AnalyzerInput(buffer: out))
     }
     feed.finish()
+    quickFeed.finish()
   }
   reader.start()
 
@@ -175,6 +213,7 @@ func listen(_ locales: [Locale]) async throws {
     while !reader.isFinished { try? await Task.sleep(for: .milliseconds(20)) }
     return nil
   }) {}
+  await quickAnalyzer?.cancelAndFinishNow()
   try await analyzer.finalizeAndFinishThroughEndOfInput()
   for task in readers { try? await task.value }
   if CommandLine.arguments.contains("--debug") {

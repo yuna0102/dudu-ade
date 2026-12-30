@@ -44,6 +44,26 @@ const overlap = (words: readonly string[], text: string): number => {
   return words.reduce((sum, word) => sum + (lower.includes(word) ? word.length : 0), 0)
 }
 
+const likeness = (words: readonly string[], window: PlanWindow): number =>
+  overlap(words, window.name) * 2 + overlap(words, window.doing)
+
+/** The open window a new one belongs beside: the most alike work, else one in the same workspace. */
+export function windowBeside(
+  text: string,
+  windows: readonly PlanWindow[],
+  workspaceId: string
+): string | null {
+  const words = searchWords(text)
+  const best = windows
+    .map((window) => ({
+      window,
+      alike: likeness(words, window),
+      here: window.key.startsWith(`${workspaceId}::`) ? 1 : 0
+    }))
+    .toSorted((a, b) => b.alike - a.alike || b.here - a.here)[0]
+  return best && (best.alike > 0 || best.here) ? best.window.key : null
+}
+
 export const folderNameFor = (task: string): string =>
   task
     .replace(
@@ -68,7 +88,7 @@ export function planLocally(
   const best = windows
     .map((window) => ({
       window,
-      score: overlap(words, window.name) * 2 + overlap(words, window.doing)
+      score: likeness(words, window)
     }))
     .toSorted((a, b) => b.score - a.score)[0]
   const match = named ?? (best && best.score >= 4 ? best.window : undefined)

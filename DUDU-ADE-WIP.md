@@ -22,6 +22,7 @@
 | 묻는 것은 한곳에              | 터미널의 질문과 허락은 "결정" 탭에 저절로 뜨고 그 자리에서 답한다. 문서를 고르게 하지 않는다                                            |
 | 연결은 한곳에서               | 계정과 외부 서비스는 에이전트 > 연결. 한 폴더에만 있는 연결은 모든 폴더로 넓힌다                                                        |
 | 자료는 내용으로 묶음          | 폴더가 아니라 읽은 내용으로 주제를 정한다. 없어진 파일은 빼고 보여 준다                                                                 |
+| 새 창은 관련된 창 옆에        | 맡긴 일로 연 창은 내용이 가장 비슷한 터미널 옆, 같은 영역에 둔다(`board-place-beside.ts`)                                               |
 | 음성은 정확도가 먼저          | macOS 받아쓰기(`native/dudu-dictation`)가 기본. 다른 모델은 설정에서 고를 때만                                                          |
 | 새 맥처럼 확인                | 빈 자료로 처음 여는 상태도 본다. 원래 앱의 첫 안내와 팁은 띄우지 않는다                                                                 |
 | 버전                          | Dudu 버전은 `dudu-ade-version.ts` 와 릴리즈 태그를 같이 올린다. `package.json` 은 바탕이 된 Orca 버전                                   |
@@ -366,3 +367,13 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 - **고친 것:** 앱을 다시 켠 뒤 열지 않은 작업 공간의 터미널이 보드에 안 보이던 문제(`adopt-hidden-terminals.ts`), 한 번 확인한 창의 다음 질문이 안 뜨던 문제(알림 키에 시각 추가)
 - **시험용 창:** 데모와 따로 `~/Library/Application Support/dudu-ade-qa` 로 연다(빈 상태에서 시작)
 - **확인하지 못한 것:** 사람이 직접 말한 마이크 소리(합성 음성 파일로는 확인), 실제 맥북과의 연결(앱 두 개를 이은 시험은 통과), Codex(이 맥에 없음)
+
+## 1230: v2.2.1 실시간 받아쓰기 한국어, 새 창 자리
+
+- **실시간 표시가 영어로 나오던 문제:** 정확한 한국어 인식기는 결과를 5초쯤 뒤에 몰아서 내고, 그 사이 영어 인식기의 추측이 보였음. 화면 표시용 빠른 한국어 인식기를 따로 붙임(`native/dudu-dictation/main.swift` 의 `live()`). 빠른 인식기는 틀리는 경우가 있어 최종 문장에는 쓰지 않음. 한 분석기에 같이 넣으면 둘 다 늦어지는 경우가 있어 분석기를 나눔
+- **말하는 글자가 뭉개지던 문제:** 점이 목소리에 맞춰 크게 흔들리고 늦게 자리를 잡아 읽을 수 없었음. 흔들림을 줄이고 빨리 모이게 함(`voice-words.ts`)
+- **새 창 자리:** ⌘N 과 Voice 로 연 창은 이름과 하는 일이 가장 비슷한 터미널 옆 빈자리로 감. 비슷한 창이 없으면 같은 작업 공간의 창 옆. `windowBeside`(task-plan.ts), `placeBeside`(board-place-beside.ts)
+- **같이 고친 것:** 새로 연 창으로 이동할 때 "보드에 없습니다" 알림이 잘못 뜨던 문제(`InfiniteBoard.tsx`, 최대 2초 기다림)
+- **시험:** `tests/e2e/dudu-ade-place-beside.spec.ts`(가짜 AI). `dudu-ade-board-smoke.spec.ts` 는 2.2 의 첫 실행 안내창 때문에 실패하며 이번에 고치지 않음
+- **데모 음성 QA 방법:** 데모 실행 파일에 `--remote-debugging-port=9333 --disable-features=AudioServiceSandbox --use-fake-ui-for-media-stream --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<48kHz wav>` 를 붙여 켜면 음성 파일이 마이크로 들어감. 시작한 스크립트가 끝나면 앱도 닫히므로 백그라운드 작업으로 띄움. 이 상태의 데모는 실제 목소리를 듣지 않음
+- **확인하지 못한 것:** 사람이 직접 말한 마이크 소리, 영어로만 말할 때의 실시간 표시는 부정확(최종 문장은 정상)

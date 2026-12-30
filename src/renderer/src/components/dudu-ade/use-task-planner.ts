@@ -18,6 +18,8 @@ import { useWorktreeChoices, type WorktreeChoice } from './worktree-choices'
 
 export type TaskPlanner = {
   windows: PlanWindow[]
+  /** Every open terminal, with or without an AI: a new window is placed beside one of these. */
+  neighbors: PlanWindow[]
   terminals: BoardTerminal[]
   meta: Map<string, BoardTerminalMeta>
   handoffs: HandoffDoc[]
@@ -91,22 +93,27 @@ export function useTaskPlanner(): TaskPlanner {
       ),
     [terminals, hostId, remote.models, running]
   )
-  const windows = useMemo(
+  const neighbors = useMemo(
     () =>
-      agents.map((t) => ({
+      terminals.map((t) => ({
         key: t.key,
         name: cardDisplayTitle(t, names),
         folder: t.worktreePath.split('/').pop() ?? '',
         doing: meta.get(t.key)?.note ?? ''
       })),
-    [agents, names, meta]
+    [terminals, names, meta]
   )
+  const windows = useMemo(() => {
+    const keys = new Set(agents.map((t) => t.key))
+    return neighbors.filter((window) => keys.has(window.key))
+  }, [agents, neighbors])
   const workspaceId =
     [chosen, activeId].find((id) => id && workspaces.some((entry) => entry.id === id)) ??
     workspaces[0]?.id ??
     ''
   return {
     windows,
+    neighbors,
     terminals: agents,
     meta,
     handoffs,

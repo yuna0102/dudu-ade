@@ -119,10 +119,11 @@ export function createVoiceWords(): VoiceWords {
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches
       ctx.globalCompositeOperation = 'source-over'
       for (const mote of motes) {
-        const ease = still ? 1 : 0.13 + mote.own * 0.12
+        // Quick enough to settle before the next word, or nothing can be read while speaking.
+        const ease = still ? 1 : 0.3 + mote.own * 0.15
         mote.x += (mote.toX - mote.x) * ease
         mote.y += (mote.toY - mote.y) * ease
-        const sway = still ? 0 : Math.sin(mote.x * 0.03 + time * 7) * level * 9
+        const sway = still ? 0 : Math.sin(mote.x * 0.03 + time * 7) * level * 2
         const far = Math.abs(mote.toY - mote.y)
         ctx.globalAlpha = mote.leaving ? Math.min(1, far / 90) : Math.max(0.25, 1 - far / 260)
         ctx.fillStyle = mote.own > 0.82 ? '#ffffff' : mote.own > 0.4 ? '#c9d9ff' : '#9dbaff'

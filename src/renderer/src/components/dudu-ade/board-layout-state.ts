@@ -219,7 +219,7 @@ export function cardHeight(card: BoardCardGeometry): number {
   return card.collapsed ? BOARD_HEADER_HEIGHT : card.h
 }
 
-function overlaps(a: BoardCardGeometry, b: BoardCardGeometry): boolean {
+export function overlaps(a: BoardCardGeometry, b: BoardCardGeometry): boolean {
   return (
     a.x < b.x + b.w + BOARD_CARD_GAP / 2 &&
     b.x < a.x + a.w + BOARD_CARD_GAP / 2 &&

@@ -119,7 +119,8 @@ export function VoicePanel(): React.JSX.Element {
             plan,
             files: attachments.files,
             terminal: terminals.find((entry) => entry.key === plan.windowKey),
-            workspace: planner.workspaces.find((entry) => entry.id === planner.workspaceId)
+            workspace: planner.workspaces.find((entry) => entry.id === planner.workspaceId),
+            neighbors: planner.neighbors
           })
           if (result.ok) {
             attachments.clear()

@@ -1,4 +1,4 @@
-import type { TaskPlan } from '../../../../shared/dudu-ade-task-plan'
+import type { PlanWindow, TaskPlan } from '../../../../shared/dudu-ade-task-plan'
 import { uniqueWindowName } from './board-create'
 import { newBoardId } from './board-layout-state'
 import { sendToCard } from './board-link-send'
@@ -15,6 +15,7 @@ import {
   validRelay,
   type BoardRelay
 } from './relay'
+import { windowBeside } from './task-plan'
 import type { WorktreeChoice } from './worktree-choices'
 
 export type TaskRun = {
@@ -24,6 +25,8 @@ export type TaskRun = {
   /** The open window that takes it, when the plan says so. */
   terminal: BoardTerminal | undefined
   workspace: WorktreeChoice | undefined
+  /** The open terminals; a new one is placed beside the most alike. */
+  neighbors: readonly PlanWindow[]
 }
 
 export type TaskRunResult = { ok: true; said: string } | { ok: false; error: string }
@@ -139,7 +142,11 @@ export async function runTask(run: TaskRun): Promise<TaskRunResult> {
     void window.api.shell.duduAdeExcludeRelayDir?.(workspace.path)
   }
   useDuduAdeStore.getState().openPanel('board')
-  void focusWhenListed((t) => t.tabId === tabId)
+  const about = [task, plan.folderName, ...plan.team.map((entry) => entry.task)].join(' ')
+  void focusWhenListed(
+    (t) => t.tabId === tabId,
+    plan.windowKey ?? windowBeside(about, run.neighbors, workspace.id)
+  )
   return {
     ok: true,
     said: relay

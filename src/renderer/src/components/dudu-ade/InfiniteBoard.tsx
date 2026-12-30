@@ -71,6 +71,8 @@ import { BoardCards } from './BoardCards'
 const GRID_DOT_SPACING = 24
 const HIGHLIGHT_MS = 1800
 let handledFocusAt = 0
+/** A window opened a moment ago gets this long to be listed before the board says it is not there. */
+const FOCUS_WAIT_MS = 2_000
 const NO_NOTES: BoardLayout['notes'] = {}
 const NO_PANELS: BoardLayout['assetPanels'] = {}
 // The layout file belongs to this Mac's own windows.
@@ -213,15 +215,25 @@ export function InfiniteBoard(): React.JSX.Element {
   // Focus requests come from the dock, the large preview and the mission map; only a new request moves the board.
   const focusContextRef = useRef({ board, liveKeys, centerOn, updateCategory })
   focusContextRef.current = { board, liveKeys, centerOn, updateCategory }
+  const focusLive = focusRequest !== null && liveKeys.includes(focusRequest.key)
+  const focusUnlisted = focusRequest !== null && !terminalKeySet.has(focusRequest.key)
   useEffect(() => {
     // A request made elsewhere (Brain) opens the board first, so it waits for the windows; an old one is not repeated.
     if (!focusRequest || !loaded || focusRequest.at === handledFocusAt) {
       return
     }
-    handledFocusAt = focusRequest.at
     const context = focusContextRef.current
     const geometry = context.board.cards[focusRequest.key]
-    if (!geometry || !context.liveKeys.includes(focusRequest.key)) {
+    if (geometry && !focusLive && focusUnlisted) {
+      refresh()
+      const wait = setTimeout(() => {
+        handledFocusAt = focusRequest.at
+        toast(DUDU_ADE_COPY.notOnBoard)
+      }, FOCUS_WAIT_MS)
+      return () => clearTimeout(wait)
+    }
+    handledFocusAt = focusRequest.at
+    if (!geometry || !focusLive) {
       toast(DUDU_ADE_COPY.notOnBoard)
       return
     }
@@ -236,7 +248,7 @@ export function InfiniteBoard(): React.JSX.Element {
     setHighlightKey(focusRequest.key)
     const timer = setTimeout(() => setHighlightKey(null), HIGHLIGHT_MS)
     return () => clearTimeout(timer)
-  }, [focusRequest, loaded])
+  }, [focusRequest, loaded, focusLive, focusUnlisted, refresh])
 
   const toBoardPoint = (clientX: number, clientY: number): { x: number; y: number } => {
     const rect = viewportRef.current?.getBoundingClientRect()

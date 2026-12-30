@@ -49,7 +49,8 @@ describe('runTask', () => {
       plan,
       files: [],
       terminal: undefined,
-      workspace
+      workspace,
+      neighbors: []
     })
     expect(result.ok).toBe(true)
     expect(mocks.launch).toHaveBeenCalledTimes(1)
@@ -64,13 +65,13 @@ describe('runTask', () => {
 
   it('leaves a running relay alone and starts the next on its own board', async () => {
     const before = useDuduAdeStore.getState().board.id
-    await runTask({ task: '둘째', plan, files: [], terminal: undefined, workspace })
+    await runTask({ task: '둘째', plan, files: [], terminal: undefined, workspace, neighbors: [] })
     expect(useDuduAdeStore.getState().board.id).not.toBe(before)
   })
 
   it('reports a window that closed or did not take the text', async () => {
     const at: TaskPlan = { ...plan, place: 'window', windowKey: 'k' }
-    const run = { task: 't', plan: at, files: [], workspace }
+    const run = { task: 't', plan: at, files: [], workspace, neighbors: [] }
     expect((await runTask({ ...run, terminal: undefined })).ok).toBe(false)
     mocks.send.mockResolvedValueOnce(false)
     expect((await runTask({ ...run, terminal: { key: 'k' } as BoardTerminal })).ok).toBe(false)
@@ -78,7 +79,10 @@ describe('runTask', () => {
 })
 
 it('connects every part to the conductor', () => {
-  const relay = relayFor({ task: 't', plan, files: [], terminal: undefined, workspace }, workspace)
+  const relay = relayFor(
+    { task: 't', plan, files: [], terminal: undefined, workspace, neighbors: [] },
+    workspace
+  )
   expect(relay.edges).toHaveLength(2)
   expect(relay.told).toContain('제작')
 })
