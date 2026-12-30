@@ -16,6 +16,8 @@ export type TerminalAgentModel = {
   name?: string
   /** The folder the agent runs in, which can differ from the workspace its window was opened in. */
   cwd?: string
+  /** What the agent said last and when, from its own session log; there even when its hooks do not reach the app. */
+  reply?: { text: string; at: number }
 }
 
 /** One selectable model discovered from an agent CLI (e.g. `agy models`). */

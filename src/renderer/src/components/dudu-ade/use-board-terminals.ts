@@ -143,12 +143,15 @@ export function useBoardTerminalMeta(
         ) {
           status = 'working'
         }
+        // Claude's hooks may not reach this app, so its session log fills in what it said.
+        const reply = entry?.lastAssistantMessage ? undefined : models[paneKey]?.reply
+        const said = reply ? { ...entry, lastAssistantMessage: reply.text } : entry
         const unread = terminalTabHasUnreadActivity({
           terminalTabId: tab.id,
           unreadTerminalTabs: s.unreadTerminalTabs,
           unreadAgentCompletionPanes: s.unreadAgentCompletionPanes
         })
-        return `${terminal.key}\u00011\u0001${status}\u0001${tab.customTitle ?? ''}\u0001${unread ? 1 : 0}\u0001${agentNote(entry, status)}\u0001${entry?.stateStartedAt ?? ''}\u0001${askOf(entry?.lastAssistantMessage) ? 1 : 0}`
+        return `${terminal.key}\u00011\u0001${status}\u0001${tab.customTitle ?? ''}\u0001${unread ? 1 : 0}\u0001${agentNote(said, status)}\u0001${entry?.stateStartedAt ?? (reply?.at || '')}\u0001${askOf(said?.lastAssistantMessage) ? 1 : 0}`
       })
       .join('\u0002')
   )

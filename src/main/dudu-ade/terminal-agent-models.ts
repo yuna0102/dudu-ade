@@ -18,12 +18,14 @@ import { open, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
+import { extractAssistantTextFromLine } from '../../shared/agent-hook-listener/transcript-entry-text'
+import { AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH } from '../../shared/agent-status-types'
 import type { TerminalAgentModel } from '../../shared/dudu-ade-terminal-models'
 import { resolveProcessCwd } from '../providers/process-cwd'
 import { recentTerminalHandoffs, recordTerminalHandoff } from './terminal-handoffs'
 import { registerBoardMarkdownHandlers } from './board-markdown'
 import { registerBoardRestoreHandler } from './board-restore'
-import { registerTranscriptAssetHandlers } from './transcript-assets'
+import { isPersonalCwd, registerTranscriptAssetHandlers } from './transcript-assets'
 import { registerArtifactPageHandlers } from './artifact-page-protocol'
 import { registerFormSavedWatch } from './form-saved-watch'
 import {
@@ -54,10 +56,12 @@ const PS_TIMEOUT_MS = 4_000
 
 export type ClaudePane = ClaudeProcess & { paneKey: string; configDir: string }
 export type AgentPane = AgentProcess & { paneKey: string; configDir: string }
-type CachedModel = { mtimeMs: number; size: number; model: string | null }
+type Reply = NonNullable<TerminalAgentModel['reply']>
+type SessionLog = { model: string | null; reply: Reply | null }
+type CachedLog = SessionLog & { mtimeMs: number; size: number }
 
 // Session logs only change when a turn lands; unchanged files cost one stat.
-const modelByLogPath = new Map<string, CachedModel>()
+const logByPath = new Map<string, CachedLog>()
 
 function run(command: string, args: string[]): Promise<string> {
   return new Promise((resolve) => {
@@ -75,10 +79,7 @@ export function claudeProjectDirName(cwd: string): string {
   return cwd.replace(/[^a-zA-Z0-9]/g, '-')
 }
 
-/**
- * Newest assistant model in a session log tail. Only the `model` field is matched; message text is
- * never parsed or kept.
- */
+/** Newest assistant model in a session log tail. */
 export function lastAssistantModel(tail: string): string | null {
   const lines = tail.split('\n')
   for (let index = lines.length - 1; index >= 0; index -= 1) {
@@ -89,6 +90,27 @@ export function lastAssistantModel(tail: string): string | null {
     const model = /"model":"([^"]{1,80})"/.exec(line)?.[1]
     if (model && model !== '<synthetic>') {
       return model
+    }
+  }
+  return null
+}
+
+/** The newest words the agent itself wrote in a session log tail; kept in memory only. */
+export function lastAssistantReply(tail: string): Reply | null {
+  const lines = tail.split('\n')
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index]
+    if (!line.includes('"type":"assistant"') || line.includes('"isSidechain":true')) {
+      continue
+    }
+    // Claude Code's own filler ("No response requested."), unlike an API error, is not an answer.
+    if (line.includes('"model":"<synthetic>"') && !line.includes('"isApiErrorMessage":true')) {
+      continue
+    }
+    const text = extractAssistantTextFromLine(line)
+    if (text) {
+      const at = Date.parse((JSON.parse(line) as { timestamp?: string }).timestamp ?? '')
+      return { text: text.slice(0, AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH), at: at || 0 }
     }
   }
   return null
@@ -117,7 +139,7 @@ async function sessionIdOf(configDir: string, pid: number): Promise<string | nul
   }
 }
 
-async function sessionLogModel(configDir: string, pid: number): Promise<string | null> {
+async function readSessionLog(configDir: string, pid: number): Promise<SessionLog | null> {
   try {
     const session = JSON.parse(
       await readFile(join(configDir, 'sessions', `${pid}.json`), 'utf8')
@@ -135,14 +157,22 @@ async function sessionLogModel(configDir: string, pid: number): Promise<string |
       `${session.sessionId}.jsonl`
     )
     const info = await stat(logPath)
-    const cached = modelByLogPath.get(logPath)
+    const cached = logByPath.get(logPath)
     if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
-      return cached.model
+      return cached
     }
-    // A turn without an assistant line yet keeps the previous model.
-    const model = lastAssistantModel(await readTail(logPath, info.size)) ?? cached?.model ?? null
-    modelByLogPath.set(logPath, { mtimeMs: info.mtimeMs, size: info.size, model })
-    return model
+    const tail = await readTail(logPath, info.size)
+    // The personal account's and personal folders' words are never read.
+    const personal = configDir !== join(homedir(), '.claude') || isPersonalCwd(session.cwd)
+    // A turn without an assistant line yet keeps the previous model and words.
+    const log = {
+      mtimeMs: info.mtimeMs,
+      size: info.size,
+      model: lastAssistantModel(tail) ?? cached?.model ?? null,
+      reply: personal ? null : (lastAssistantReply(tail) ?? cached?.reply ?? null)
+    }
+    logByPath.set(logPath, log)
+    return log
   } catch {
     return null
   }
@@ -206,7 +236,8 @@ export async function readTerminalAgentModels(): Promise<Record<string, Terminal
     panes.map(async ({ pid, command, agent, paneKey, configDir }) => {
       const cwd = await resolveProcessCwd(pid)
       if (agent === 'claude') {
-        const model = (await sessionLogModel(configDir, pid)) ?? modelFlagFromCommand(command)
+        const log = await readSessionLog(configDir, pid)
+        const model = log?.model ?? modelFlagFromCommand(command)
         const sessionId = await sessionIdOf(configDir, pid)
         const resumeId = resumeIdFromCommand(command)
         const name = nameFromCommand(command)
@@ -217,7 +248,8 @@ export async function readTerminalAgentModels(): Promise<Record<string, Terminal
           ...(sessionId ? { sessionId } : {}),
           ...(resumeId ? { resumeId } : {}),
           ...(name ? { name } : {}),
-          ...(cwd ? { cwd } : {})
+          ...(cwd ? { cwd } : {}),
+          ...(log?.reply ? { reply: log.reply } : {})
         }
         return
       }

@@ -109,8 +109,9 @@ function Decision({
   const { meta } = useBoardLive()
   const info = meta.get(terminal.key)
   // The whole question; the board's note is cut to one line.
+  const reply = useDuduAdeStore((s) => s.terminalModels[paneKeyOf(terminal)]?.reply?.text)
   const question = useAppStore((s) =>
-    askOf(s.agentStatusByPaneKey[paneKeyOf(terminal)]?.lastAssistantMessage)
+    askOf(s.agentStatusByPaneKey[paneKeyOf(terminal)]?.lastAssistantMessage || reply)
   )
   const done = (): void => dismiss(`${boardId}:${item.key}`)
   const asked = item.kind === 'question'

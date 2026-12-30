@@ -7,6 +7,7 @@ import {
   effortFromCommand,
   envValue,
   lastAssistantModel,
+  lastAssistantReply,
   modelFlagFromCommand,
   parseAgentProcesses,
   parseClaudeProcesses
@@ -48,6 +49,33 @@ describe('terminal agent models', () => {
     ].join('\n')
     expect(lastAssistantModel(tail)).toBe('claude-fable-5-1')
     expect(lastAssistantModel('{"type":"user"}')).toBeNull()
+  })
+
+  it('takes the last words the agent wrote, not a tool call, a helper or filler', () => {
+    const say = (text: string, extra = {}, model = 'claude-opus-5-6'): string =>
+      JSON.stringify({
+        type: 'assistant',
+        timestamp: '2026-12-30T05:41:24.838Z',
+        message: { role: 'assistant', model, content: [{ type: 'text', text }] },
+        ...extra
+      })
+    const call = JSON.stringify({
+      type: 'assistant',
+      message: { role: 'assistant', model: 'm', content: [{ type: 'tool_use', name: 'Bash' }] }
+    })
+    const tail = [
+      say('먼저 봅니다.'),
+      say('숙소 5곳을 정리했습니다.'),
+      call,
+      say('helper', { isSidechain: true }),
+      say('No response requested.', {}, '<synthetic>'),
+      '{"type":"assistant","message":{"con'
+    ].join('\n')
+    expect(lastAssistantReply(tail)).toEqual({
+      text: '숙소 5곳을 정리했습니다.',
+      at: Date.parse('2026-12-30T05:41:24.838Z')
+    })
+    expect(lastAssistantReply(call)).toBeNull()
   })
 
   it('detects interactive agy, codex and grok processes while skipping headless agy subcommands', () => {
