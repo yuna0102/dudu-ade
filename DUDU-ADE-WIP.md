@@ -388,3 +388,11 @@ codesign --force --deep --sign - --entitlements resources/build/entitlements.mac
 - 셸이 알려 주는 폴더는 프롬프트가 뜰 때만 바뀌어 `cd 폴더 && claude` 에서는 예전 값임. AI가 켜진 창은 AI 프로세스의 폴더를 먼저 씀(`terminal-agent-models.ts` 의 `cwd`)
 - 영역 묶음과 작업 공간 필터는 그대로 처음 작업 공간 기준. 다른 맥의 터미널은 AI가 켜진 창이 아니면 작업 공간 이름이 나옴
 - 시험: `tests/e2e/dudu-ade-card-folder.spec.ts`
+
+## 1230 밤: 이름 바꾸는 연필 아이콘 (v2.2.4)
+
+- 12/29 에 다른 맥에서 만들던 `backup/1229-orca-2.2-wip` 의 `src` 를 합침. 보드 카드, 카드 위 이름표, 터미널 탭, 나뉜 창 제목에 연필(`RenameTitleButton.tsx`, `TabRenameButton.tsx`)
+- 바꾼 이름은 모든 보드와 탭에 같이 적용(`rename-board-window.ts`). 원래 역할 이름은 `roles` 에 남아 창을 다시 열어도 자리를 찾음. 이름을 비우면 역할 이름으로 돌아감
+- 같은 백업의 `config/electron-builder.config.cjs`(인증서 없을 때 임시 서명)는 합치지 않음. 지금은 `정식빌드.sh` 가 서명함
+- **마이크 권한을 계속 묻던 문제:** 임시 서명의 기준은 빌드마다 바뀌는 지문(cdhash)이라 새 버전은 다른 앱으로 보임. 터미널 데몬은 켜질 때의 옛 앱으로 계속 돌고, 그 터미널에서 켠 프로그램이 마이크를 쓰면 옛 지문으로 기록을 덮어써 정식 앱이 또 물음. `정식빌드.sh` 가 앱 이름표(`identifier "com.dudu.ade"`)를 기준으로 서명하게 함. 확인은 `codesign -d -r- "/Applications/Dudu ADE.app"`
+- 터미널 데몬은 백업 폴더 `dudu-ade-backup/1223` 의 앱 파일로 돌고 있으므로, 데몬이 꺼지기 전에는 그 폴더를 지우지 않음

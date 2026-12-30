@@ -50,13 +50,52 @@ describe('taking back a place by name', () => {
     expect(adoptByName(auto, live(['newQA', 'QA']), NOW).cards.newQA.x).toBe(900)
   })
 
-  it('leaves a card that already has its own recorded place', () => {
+  it('leaves a card the user already placed', () => {
     const settled = {
       ...old,
-      cards: { ...old.cards, here: geo(1) },
+      cards: { ...old.cards, here: geo(1, 0, { placed: true }) },
       names: { ...old.names, here: 'QA' }
     }
     expect(adoptByName(settled, live(['here', 'QA']), NOW)).toBe(settled)
+  })
+
+  it('gives a window first seen beside its old one the old place once that closes, and shows it', () => {
+    const both = {
+      ...old,
+      cards: { ...old.cards, here: geo(1) },
+      names: { ...old.names, here: 'QA' },
+      hiddenKeys: ['here']
+    }
+    const next = adoptByName(both, live(['here', 'QA']), NOW)
+    expect(next.cards.here.x).toBe(900)
+    expect(next.cards.oldQA).toBeUndefined()
+    expect(next.links[0].to).toBe('here')
+    expect(next.hiddenKeys).toEqual([])
+  })
+
+  it('prefers the place the user arranged over a newer automatic one', () => {
+    const two = board({
+      cards: { mine: geo(900, 0, { placed: true }), auto: geo(1) },
+      names: { mine: 'QA', auto: 'QA' },
+      seenAt: { mine: 5, auto: 9 }
+    })
+    const next = adoptByName(two, live(['n', 'QA']), NOW)
+    expect(next.cards).toEqual({ n: geo(900, 0, { placed: true }) })
+  })
+
+  it('takes a role back from a tab reused for something else, only on the desk’s word', () => {
+    const reused = board({
+      cards: { tab: geo(900, 0, { placed: true }), real: geo(1) },
+      names: { tab: '헤드', real: '헤드' }
+    })
+    const windows = (fromDesk: boolean): CardIdentity[] => [
+      { key: 'tab', name: '다른 대화' },
+      { key: 'real', name: '헤드', fromDesk }
+    ]
+    expect(adoptByName(reused, windows(true), NOW).cards).toEqual({
+      real: geo(900, 0, { placed: true })
+    })
+    expect(adoptByName(reused, windows(false), NOW)).toBe(reused)
   })
 
   it('does nothing when two live windows share the name', () => {
@@ -80,6 +119,27 @@ describe('taking back a place by name', () => {
     })
     const next = adoptByName(two, live(['n', 'QA']), NOW)
     expect(next.cards).toEqual({ n: geo(2) })
+  })
+
+  it('keeps the links of every old card, one per pair', () => {
+    const two = board({
+      cards: { mine: geo(900, 0, { placed: true }), auto: geo(1), dev: geo(2), ux: geo(3) },
+      names: { mine: 'QA', auto: 'QA' },
+      seenAt: { mine: 5, auto: 9 },
+      links: [
+        { id: 'a', from: 'dev', to: 'mine', label: '코드 QA' },
+        { id: 'b', from: 'auto', to: 'ux' },
+        { id: 'c', from: 'dev', to: 'auto' },
+        { id: 'd', from: 'mine', to: 'auto' },
+        { id: 'e', from: 'dev', to: 'ux' }
+      ]
+    })
+    const pairs = (next: BoardLayout): string[] =>
+      next.links.map((link) => `${link.id}:${link.from}>${link.to}`)
+    const expected = ['a:dev>n', 'b:n>ux', 'e:dev>ux']
+    expect(pairs(adoptByName(two, live(['n', 'QA']), NOW))).toEqual(expected)
+    const placed = { ...two, cards: { ...two.cards, n: geo(7, 0, { placed: true }) } }
+    expect(pairs(adoptByName(placed, live(['n', 'QA']), NOW))).toEqual(expected)
   })
 
   it('ignores windows with no name', () => {

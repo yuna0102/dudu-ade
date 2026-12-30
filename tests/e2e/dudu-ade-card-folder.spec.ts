@@ -40,9 +40,12 @@ test('a card shows the folder its window moved to', async ({ orcaPage: page }) =
   })
   await terminal.waitFor()
   // A cover takes the first click and hands the card the keyboard; it also zooms the board in.
-  const box = (await terminal.boundingBox())!
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-  await expect(page.locator('[data-board-card-focused]')).toBeVisible()
+  // First-run hints may still take a click, so it is repeated until the card has the keyboard.
+  await expect(async () => {
+    const box = (await terminal.boundingBox())!
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(page.locator('[data-board-card-focused]')).toBeVisible({ timeout: 1_500 })
+  }).toPass({ timeout: 15_000 })
   await page.waitForTimeout(800)
   await type(page, `cd ${moved}`)
   await folderOn(page, moved)
@@ -50,4 +53,23 @@ test('a card shows the folder its window moved to', async ({ orcaPage: page }) =
   // The prompt does not return after this cd, so only the agent's own process tells where it is.
   await type(page, `cd ${agent} && (exec -a claude node -e 'setTimeout(() => {}, 60000)')`)
   await folderOn(page, agent)
+
+  // The pencil beside the name renames the card and the terminal's own tab.
+  await page.getByRole('button', { name: '제목 바꾸기' }).last().click()
+  const field = page.getByRole('textbox', { name: '카드 제목' })
+  await field.fill('오르카 헤드')
+  await field.press('Enter')
+  await expect(page.locator('[data-board-card-header]').first()).toContainText('오르카 헤드')
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.values(window.__store!.getState().tabsByWorktree)
+          .flat()
+          .map((tab) => (tab as { customTitle?: string | null }).customTitle)
+      )
+    )
+    .toContain('오르카 헤드')
+  await page.waitForTimeout(6_000)
+  await expect(page.locator('[data-board-card-header]').first()).toContainText('오르카 헤드')
+  await page.screenshot({ path: test.info().outputPath('renamed.png') })
 })

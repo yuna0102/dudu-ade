@@ -98,10 +98,11 @@ export function rekeyBoardCard(board: BoardLayout, from: string, to: string): Bo
     ...board,
     cards: { ...cards, [to]: geometry },
     categoryOf: from in board.categoryOf ? { ...categoryOf, [to]: category } : categoryOf,
-    hiddenKeys: board.hiddenKeys.map(swap),
+    hiddenKeys: board.hiddenKeys.filter((key) => key !== to).map(swap),
     links: board.links.map((link) => ({ ...link, from: swap(link.from), to: swap(link.to) })),
     assetPanels: { ...assetPanels, [to]: moved },
     ...(board.names ? { names: movedEntry(board.names, from, to) } : {}),
+    ...(board.roles ? { roles: movedEntry(board.roles, from, to) } : {}),
     ...(board.seenAt ? { seenAt: movedEntry(board.seenAt, from, to) } : {})
   }
 }
